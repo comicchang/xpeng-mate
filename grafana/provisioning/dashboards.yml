@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: xpeng-mate
+    orgId: 1
+    folder: XPeng
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 60
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards/xpeng-mate
+      foldersFromFilesStructure: false

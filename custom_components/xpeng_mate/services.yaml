@@ -1,0 +1,19 @@
+# Service names, descriptions, and labels are provided by translations
+# (strings.json -> services). Only field schemas are defined here; these
+# services take no fields.
+
+find_vehicle: {}
+
+whistle: {}
+
+double_flash: {}
+
+open_trunk: {}
+
+close_trunk: {}
+
+start_vehicle: {}
+
+start_charging: {}
+
+stop_charging: {}

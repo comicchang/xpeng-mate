@@ -1,0 +1,17 @@
+apiVersion: 1
+
+datasources:
+  - name: XPengMate PostgreSQL
+    uid: ${DS_XPENG_POSTGRES}
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: ${XPENG_PG_USER:-xpengmate}
+    isDefault: true
+    editable: false
+    jsonData:
+      database: ${XPENG_PG_DB:-xpengmate}
+      sslmode: disable
+      postgresVersion: 1600
+    secureJsonData:
+      password: ${XPENG_PG_PASSWORD:-xpengmate}

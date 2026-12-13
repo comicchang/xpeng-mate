@@ -1,0 +1,7 @@
+# Documented residual hits (see docs/SANITIZATION.md section 3).
+# Format: category<TAB>relpath<TAB>max_hits<TAB>reason
+# Only shape categories and locations are recorded here; no matched text.
+R11	src/xpengmate/signing.py	1	public constant: MD5 of empty JSON body (iOS fallback)
+R11	tests/test_crypto_signing.py	6	test vectors: SHA-256 digest and NIST AES-GCM vectors
+R11	tests/test_http_cli.py	1	test fixture: placeholder device id
+R13	tests/test_credentials.py	3	test fixture: documentation-example and sentinel UUIDs

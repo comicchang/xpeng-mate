@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-label="XPengMate — Self-hosted telemetry collector for XPeng EVs">
+  <title>XPengMate — Self-hosted Telemetry Collector for XPeng EVs</title>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070d19"/>
+      <stop offset="55%" stop-color="#0d1b2e"/>
+      <stop offset="100%" stop-color="#0a1626"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="78%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="22%" cy="80%" r="40%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="curveFill" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background & ambient glow -->
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#glow1)"/>
+  <rect width="1280" height="640" fill="url(#glow2)"/>
+
+  <!-- Subtle telemetry grid -->
+  <g stroke="#1e293b" stroke-width="1" opacity="0.45">
+    <line x1="0" y1="128" x2="1280" y2="128"/>
+    <line x1="0" y1="256" x2="1280" y2="256"/>
+    <line x1="0" y1="384" x2="1280" y2="384"/>
+    <line x1="0" y1="512" x2="1280" y2="512"/>
+    <line x1="256" y1="0" x2="256" y2="640"/>
+    <line x1="512" y1="0" x2="512" y2="640"/>
+    <line x1="768" y1="0" x2="768" y2="640"/>
+    <line x1="1024" y1="0" x2="1024" y2="640"/>
+  </g>
+
+  <!-- Decorative telemetry dashboard card on the right -->
+  <g transform="translate(760, 118)">
+    <rect x="0" y="0" width="440" height="390" rx="22" fill="#0f172a" fill-opacity="0.82" stroke="#1e3a5f" stroke-width="1.5"/>
+    <!-- Card top bar -->
+    <circle cx="28" cy="28" r="6" fill="#38bdf8"/>
+    <circle cx="48" cy="28" r="6" fill="#2dd4bf"/>
+    <circle cx="68" cy="28" r="6" fill="#34d399"/>
+    <text x="92" y="33" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#64748b">xpengmate · telemetry</text>
+
+    <!-- Metric tiles -->
+    <rect x="24" y="54" width="186" height="82" rx="12" fill="#11223a" stroke="#1e3a5f"/>
+    <text x="40" y="80" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#94a3b8">BATTERY SOC</text>
+    <text x="40" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="32" font-weight="700" fill="#34d399">82%</text>
+
+    <rect x="230" y="54" width="186" height="82" rx="12" fill="#11223a" stroke="#1e3a5f"/>
+    <text x="246" y="80" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#94a3b8">EST. RANGE</text>
+    <text x="246" y="118" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="32" font-weight="700" fill="#38bdf8">468 km</text>
+
+    <!-- Energy / SoC curve chart -->
+    <rect x="24" y="156" width="392" height="148" rx="12" fill="#0b1526" stroke="#1e3a5f"/>
+    <text x="40" y="182" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="12" fill="#64748b">CHARGE &amp; EFFICIENCY CURVE</text>
+    <path d="M 40 278 L 88 266 L 136 254 L 184 226 L 232 238 L 280 206 L 328 198 L 398 186 L 398 292 L 40 292 Z" fill="url(#curveFill)"/>
+    <path d="M 40 278 L 88 266 L 136 254 L 184 226 L 232 238 L 280 206 L 328 198 L 398 186" fill="none" stroke="url(#accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="398" cy="186" r="5" fill="#34d399"/>
+
+    <!-- Bottom status strip -->
+    <rect x="24" y="322" width="392" height="46" rx="10" fill="#11223a" stroke="#1e3a5f"/>
+    <circle cx="44" cy="345" r="5" fill="#34d399"/>
+    <text x="58" y="350" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#cbd5e1">SQLite · Grafana · MQTT · HA</text>
+  </g>
+
+  <!-- Left brand block -->
+  <g transform="translate(84, 152)">
+    <!-- Emblem badge -->
+    <rect x="0" y="0" width="212" height="34" rx="17" fill="#0f2942" stroke="#2dd4bf" stroke-opacity="0.5"/>
+    <circle cx="20" cy="17" r="5" fill="#2dd4bf"/>
+    <text x="36" y="22" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600" fill="#5eead4">TESLAMATE FOR XPENG</text>
+
+    <!-- Main title -->
+    <text x="0" y="114" font-family="-apple-system, 'Segoe UI', 'PingFang SC', sans-serif" font-size="84" font-weight="800" letter-spacing="-2" fill="#f8fafc">XPengMate</text>
+    <rect x="2" y="136" width="120" height="5" rx="2.5" fill="url(#accent)"/>
+
+    <!-- Bilingual subtitle -->
+    <text x="0" y="186" font-family="-apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="28" font-weight="600" fill="#e2e8f0">小鹏汽车自托管遥测与智能家居平台</text>
+    <text x="0" y="224" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="20" fill="#94a3b8">Local SQLite telemetry · Trips &amp; Charging analytics · Self-contained HTML</text>
+
+    <!-- Feature pills -->
+    <g transform="translate(0, 266)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" fill="#cbd5e1">
+      <rect x="0" y="0" width="122" height="36" rx="10" fill="#11223a" stroke="#1e3a5f"/>
+      <text x="61" y="23" text-anchor="middle">Python 3.9+</text>
+
+      <rect x="136" y="0" width="134" height="36" rx="10" fill="#11223a" stroke="#1e3a5f"/>
+      <text x="203" y="23" text-anchor="middle">Docker Stack</text>
+
+      <rect x="284" y="0" width="166" height="36" rx="10" fill="#11223a" stroke="#1e3a5f"/>
+      <text x="367" y="23" text-anchor="middle">Home Assistant</text>
+
+      <rect x="464" y="0" width="124" height="36" rx="10" fill="#11223a" stroke="#1e3a5f"/>
+      <text x="526" y="23" text-anchor="middle">MIT License</text>
+    </g>
+  </g>
+
+  <!-- Bottom accent bar -->
+  <rect x="0" y="632" width="1280" height="8" fill="url(#accent)"/>
+</svg>

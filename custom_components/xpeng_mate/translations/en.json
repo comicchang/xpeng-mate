@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "XPengMate setup",
+        "description": "Configure local data access for XPengMate.\n\n- `sqlite` mode reads the latest vehicle telemetry from your local `xpengmate.db` (no network calls, mutating commands stay disabled).\n- `offline` mode validates `data_dir/shared_prefs/` plain-text XML and returns sanitised dry-run previews.",
+        "data": {
+          "data_dir": "Data directory",
+          "scan_interval": "Scan interval (seconds)",
+          "transport": "Transport mode",
+          "db_path": "SQLite database path (optional, for sqlite mode)",
+          "vin": "Vehicle VIN filter (optional, for sqlite mode)"
+        }
+      }
+    },
+    "error": {
+      "invalid_data_dir": "Invalid data directory: must exist and contain shared_prefs/",
+      "invalid_db_path": "SQLite database file not found",
+      "no_tokens": "No access token found in the data directory (plain-text XML only)",
+      "unknown": "Unexpected error"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "is_locked": {
+        "name": "Lock"
+      },
+      "is_charging": {
+        "name": "Charging"
+      },
+      "is_plugged_in": {
+        "name": "Plugged in"
+      }
+    },
+    "climate": {
+      "air_conditioning": {
+        "name": "Air conditioning"
+      }
+    },
+    "lock": {
+      "door_lock": {
+        "name": "Door lock"
+      }
+    },
+    "switch": {
+      "charging": {
+        "name": "Charging"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery level"
+      },
+      "range": {
+        "name": "Remaining range"
+      },
+      "charge_status": {
+        "name": "Charge status"
+      },
+      "location": {
+        "name": "Location"
+      }
+    }
+  },
+  "services": {
+    "find_vehicle": {
+      "name": "Find vehicle",
+      "description": "Flash lights and honk to locate the vehicle."
+    },
+    "whistle": {
+      "name": "Whistle",
+      "description": "Honk the horn."
+    },
+    "double_flash": {
+      "name": "Double flash",
+      "description": "Flash hazard warning lights."
+    },
+    "open_trunk": {
+      "name": "Open trunk",
+      "description": "Open the vehicle trunk."
+    },
+    "close_trunk": {
+      "name": "Close trunk",
+      "description": "Close the vehicle trunk."
+    },
+    "start_vehicle": {
+      "name": "Start vehicle",
+      "description": "Remote start the vehicle."
+    },
+    "start_charging": {
+      "name": "Start charging",
+      "description": "Start charging the vehicle."
+    },
+    "stop_charging": {
+      "name": "Stop charging",
+      "description": "Stop charging the vehicle."
+    }
+  }
+}

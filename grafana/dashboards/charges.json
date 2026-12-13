@@ -1,0 +1,158 @@
+{
+  "uid": "xpeng-charges",
+  "title": "XPeng 充电",
+  "tags": ["xpeng", "charges"],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5m",
+  "time": { "from": "now-90d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "vin",
+        "label": "车辆 VIN",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+        "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "区间充电次数",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COUNT(*) AS sessions FROM charging_sessions WHERE vin = ${vin:sqlstring} AND started_at >= ${__from} / 1000.0 AND started_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "区间累计充入电量 (kWh)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT SUM(energy_added) AS kwh FROM charging_sessions WHERE vin = ${vin:sqlstring} AND started_at >= ${__from} / 1000.0 AND started_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "区间峰值功率 (kW)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT MAX(peak_power) AS peak_kw FROM charging_sessions WHERE vin = ${vin:sqlstring} AND started_at >= ${__from} / 1000.0 AND started_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "进行中充电会话",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COUNT(*) AS open_sessions FROM charging_sessions WHERE vin = ${vin:sqlstring} AND closed = 0"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "充电功率曲线 (kW)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "kwatt" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT observed_at AS time, power AS power_kw FROM charging_samples WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 AND power IS NOT NULL ORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "充电 SOC 曲线 (%)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT observed_at AS time, soc FROM charging_samples WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 AND soc IS NOT NULL ORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "每次充入电量 (kWh)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 13 },
+      "fieldConfig": { "defaults": { "unit": "kwatth" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT started_at AS time, energy_added AS kwh, peak_power AS peak_kw FROM charging_sessions WHERE vin = ${vin:sqlstring} AND started_at >= ${__from} / 1000.0 AND started_at <= ${__to} / 1000.0 ORDER BY started_at"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "充电会话明细",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 22 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT id, started_at, ended_at, start_soc, end_soc, energy_added, peak_power, minutes_to_complete, closed FROM charging_sessions WHERE vin = ${vin:sqlstring} ORDER BY started_at DESC LIMIT 200"
+        }
+      ]
+    }
+  ]
+}

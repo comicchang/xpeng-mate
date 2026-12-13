@@ -1,0 +1,141 @@
+# ===========================================================================
+# XPengMate — Self-hosted telemetry stack (TeslaMate-style)
+#
+# Quick start (collector only):
+#   cp .env.example .env && chmod 600 .env   # fill in your credentials
+#   docker compose up -d
+#   docker compose logs -f collector
+#
+# Full stack with PostgreSQL + Grafana dashboards:
+#   docker compose --profile grafana up -d
+#   # Open http://localhost:3000 (default admin / admin)
+#
+# Optional local MQTT broker (for Home Assistant MQTT discovery):
+#   docker compose --profile mqtt up -d
+#
+# Optional built-in lightweight Web Dashboard (zero Grafana/Postgres):
+#   docker compose --profile web up -d
+#   # Open http://localhost:8080
+#
+# One-shot report / HTML export:
+#   docker compose run --rm collector xpengmate --db /data/xpengmate.db report
+#   docker compose run --rm collector xpengmate --db /data/xpengmate.db html --out /data/report.html
+# ===========================================================================
+
+name: xpengmate
+
+services:
+  collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xpengmate:0.4.0
+    env_file:
+      - .env
+    environment:
+      XPENG_DB: /data/xpengmate.db
+    volumes:
+      - collector-data:/data
+    restart: unless-stopped
+    command:
+      - xpengmate
+      - --db
+      - /data/xpengmate.db
+      - daemon
+      - --interval
+      - "${XPENG_POLL_INTERVAL:-900}"
+      - --energy-days
+      - "${XPENG_ENERGY_DAYS:-0}"
+      - --prune-days
+      - "${XPENG_PRUNE_DAYS:-0}"
+
+  postgres:
+    image: postgres:16-alpine
+    profiles: ["grafana"]
+    environment:
+      POSTGRES_DB: "${XPENG_PG_DB:-xpengmate}"
+      POSTGRES_USER: "${XPENG_PG_USER:-xpengmate}"
+      POSTGRES_PASSWORD: "${XPENG_PG_PASSWORD:-xpengmate}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${XPENG_PG_USER:-xpengmate} -d ${XPENG_PG_DB:-xpengmate}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  pg-sync:
+    image: xpengmate:0.4.0
+    profiles: ["grafana"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      XPENG_PG_DSN: "postgresql://${XPENG_PG_USER:-xpengmate}:${XPENG_PG_PASSWORD:-xpengmate}@postgres:5432/${XPENG_PG_DB:-xpengmate}"
+      XPENG_PG_SYNC_INTERVAL: "${XPENG_PG_SYNC_INTERVAL:-300}"
+    volumes:
+      - collector-data:/data:ro
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          if [ -f /data/xpengmate.db ]; then
+            python3 /app/scripts/grafana_pg_sync.py --db /data/xpengmate.db || true
+          fi
+          sleep "$${XPENG_PG_SYNC_INTERVAL:-300}"
+        done
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    profiles: ["grafana"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${XPENG_GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "${XPENG_GRAFANA_USER:-admin}"
+      GF_SECURITY_ADMIN_PASSWORD: "${XPENG_GRAFANA_PASSWORD:-admin}"
+      XPENG_PG_DB: "${XPENG_PG_DB:-xpengmate}"
+      XPENG_PG_USER: "${XPENG_PG_USER:-xpengmate}"
+      XPENG_PG_PASSWORD: "${XPENG_PG_PASSWORD:-xpengmate}"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning/dashboards.yml:/etc/grafana/provisioning/dashboards/xpeng-mate.yml:ro
+      - ./grafana/provisioning/datasources.yml:/etc/grafana/provisioning/datasources/xpeng-mate.yml:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards/xpeng-mate:ro
+    restart: unless-stopped
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    profiles: ["mqtt"]
+    ports:
+      - "${XPENG_MQTT_PORT:-1883}:1883"
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    restart: unless-stopped
+
+  web:
+    image: xpengmate:0.4.0
+    profiles: ["web"]
+    ports:
+      - "${XPENG_WEB_PORT:-8080}:8080"
+    volumes:
+      - collector-data:/data:ro
+    restart: unless-stopped
+    command:
+      - xpengmate
+      - --db
+      - /data/xpengmate.db
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+
+volumes:
+  collector-data:
+  postgres-data:
+  grafana-data:

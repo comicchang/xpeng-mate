@@ -1,0 +1,66 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xpeng-mate"
+# Packaging mirror of ``xpengmate.__version__`` (src/xpengmate/__init__.py).
+# The runtime value is the source of truth; keep this in step with it on release.
+version = "0.4.0"
+description = "Tesla-Mate-equivalent telemetry collector for XPeng (小鹏) vehicles"
+requires-python = ">=3.9"
+
+# Standard library only. Every module uses ``from __future__ import annotations``
+# and typing constructs available in 3.9; no 3.10+ syntax is used, so 3.9 is a
+# real floor. AES is an optional extra (see below).
+dependencies = []
+
+authors = [{ name = "XPengMate contributors" }]
+license = "MIT"
+keywords = ["xpeng", "小鹏", "vehicle", "telemetry", "ev", "home-assistant"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Topic :: Home Automation",
+]
+
+[project.urls]
+Homepage = "https://github.com/comicchang/xpeng-mate"
+Repository = "https://github.com/comicchang/xpeng-mate"
+Issues = "https://github.com/comicchang/xpeng-mate/issues"
+
+[project.optional-dependencies]
+# AES support only. ``crypto.py`` imports its backend lazily, so request signing,
+# the endpoint registry and the offline ``dry-run``/``report`` commands keep
+# working on a bare interpreter. Install this extra for credential decryption and
+# XP-Authorization construction.
+crypto = ["cryptography>=41"]
+# MQTT live publishing only. ``mqtt_client.py`` imports paho lazily, so the
+# core package and every offline command keep working without this extra.
+# Install for ``daemon --mqtt-broker ...``; publishes state/discovery only,
+# never subscribes or sends vehicle commands.
+mqtt = ["paho-mqtt>=1.6"]
+# PostgreSQL sync only. ``scripts/grafana_pg_sync.py`` imports psycopg lazily,
+# so the core package works without it. Install for the Grafana sync script.
+postgres = ["psycopg[binary]>=3.1"]
+
+[project.scripts]
+xpengmate = "xpengmate.cli:main"
+
+# Development entry point for uv: ``uv sync --group dev`` / ``uv run --group dev pytest``.
+[dependency-groups]
+dev = ["pytest>=7", "cryptography>=41"]
+
+[tool.setuptools.packages.find]
+# src layout: only ``src/`` is importable library code. Tests, docs and any
+# runtime output live outside the package tree and are never shipped.
+where = ["src"]
+include = ["xpengmate*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Let ``import xpengmate`` resolve against the working tree even without an
+# editable install.
+pythonpath = ["src"]

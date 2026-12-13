@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-label="XPengMate Architecture Overview">
+  <title>XPengMate — Layered Architecture Overview</title>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070d19"/>
+      <stop offset="100%" stop-color="#0f1b2e"/>
+    </linearGradient>
+    <linearGradient id="hdr" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="660" rx="20" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1198" height="658" rx="19" fill="none" stroke="#1e3a5f" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="42" y="50" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="24" font-weight="700" fill="#f8fafc">XPengMate · Architecture &amp; Trust Boundaries</text>
+  <text x="42" y="76" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="14" fill="#94a3b8">Zero-dependency Python 3.9+ core · Unidirectional data flow · Fail-closed credential &amp; control gates</text>
+  <rect x="42" y="90" width="1116" height="2" fill="url(#hdr)" opacity="0.65"/>
+
+  <!-- Column 1: Credentials & Security -->
+  <g transform="translate(42, 118)">
+    <rect width="236" height="410" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+    <text x="18" y="32" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#38bdf8">1. CREDENTIAL SOURCES</text>
+
+    <rect x="16" y="48" width="204" height="68" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="74" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">iOS Backup (No Jailbreak)</text>
+    <text x="28" y="96" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">import-backup · Manifest.db</text>
+
+    <rect x="16" y="128" width="204" height="68" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="154" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">iOS Device File / Manual</text>
+    <text x="28" y="176" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">App Group plist · .env / JSON</text>
+
+    <rect x="16" y="208" width="204" height="68" rx="10" fill="#13233b" stroke="#2dd4bf" stroke-opacity="0.6"/>
+    <text x="28" y="234" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#5eead4">Encrypted Vault (AEAD)</text>
+    <text x="28" y="256" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">AES-256-GCM · 0600 atomic</text>
+
+    <g>
+      <title>真·车门焊死：不配真凭据，连门把手都不给你摸一下。</title>
+      <rect x="16" y="294" width="204" height="98" rx="10" fill="#172033" stroke="#f59e0b" stroke-dasharray="4 3"/>
+      <text x="28" y="320" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#fbbf24">FAIL-CLOSED BOUNDARY</text>
+      <text x="28" y="342" font-family="-apple-system, sans-serif" font-size="12" fill="#cbd5e1">• Placeholders rejected</text>
+      <text x="28" y="360" font-family="-apple-system, sans-serif" font-size="12" fill="#cbd5e1">• Redacted repr &amp; errors</text>
+      <text x="28" y="378" font-family="-apple-system, sans-serif" font-size="12" fill="#cbd5e1">• TEE key pool preserved</text>
+    </g>
+  </g>
+
+  <!-- Column 2: Core Library -->
+  <g transform="translate(318, 118)">
+    <rect width="318" height="410" rx="14" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.5"/>
+    <text x="18" y="32" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#38bdf8">2. CORE ENGINE (src/xpengmate)</text>
+
+    <rect x="16" y="48" width="286" height="72" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="74" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">Signing &amp; XP-Authorization</text>
+    <text x="28" y="96" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">signing.py · authz.py · clientinfo.py</text>
+    <text x="28" y="111" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">2-pass HMAC-SHA256 + TEE GCM envelope</text>
+
+    <rect x="16" y="132" width="286" height="72" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="158" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">HTTP Client &amp; Endpoints</text>
+    <text x="28" y="180" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">http.py · endpoints.py · errors.py</text>
+    <text x="28" y="195" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">Case-exact headers · jitter backoff</text>
+
+    <rect x="16" y="216" width="286" height="82" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="242" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">Collectors, Models &amp; Policies</text>
+    <text x="28" y="264" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">collectors.py · models.py · status_merge.py</text>
+    <text x="28" y="282" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">sampler.py · geofence.py · car_link.py</text>
+
+    <rect x="16" y="310" width="286" height="82" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="336" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">Analytics, CLI &amp; Reports</text>
+    <text x="28" y="358" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">stats.py · webreport.py · export.py</text>
+    <text x="28" y="376" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">cli.py (18 commands) · doctor.py</text>
+  </g>
+
+  <!-- Column 3: Local SQLite Store -->
+  <g transform="translate(676, 118)">
+    <rect width="194" height="410" rx="14" fill="#0f172a" stroke="#34d399" stroke-opacity="0.7" stroke-width="1.5"/>
+    <text x="16" y="32" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#34d399">3. LOCAL ASSET DB</text>
+
+    <rect x="14" y="54" width="166" height="106" rx="12" fill="#0c2620" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="97" y="88" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="17" font-weight="700" fill="#ecfdf5">SQLite (WAL)</text>
+    <text x="97" y="112" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" fill="#6ee7b7">xpengmate.db</text>
+    <text x="97" y="136" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">mode 0600 · idempotent</text>
+
+    <text x="18" y="192" font-family="ui-monospace, monospace" font-size="12" fill="#cbd5e1">Tables:</text>
+    <text x="18" y="216" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• vehicles</text>
+    <text x="18" y="238" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• vehicle_states (+tire_*)</text>
+    <text x="18" y="260" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• trips + track_points</text>
+    <text x="18" y="282" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• charging_sessions</text>
+    <text x="18" y="304" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• charging_samples</text>
+    <text x="18" y="326" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• energy_reports</text>
+    <text x="18" y="348" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• drive_sections</text>
+    <text x="18" y="370" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">• poll_log + raw_json</text>
+  </g>
+
+  <!-- Column 4: Outputs & Integrations -->
+  <g transform="translate(910, 118)">
+    <rect width="248" height="410" rx="14" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+    <text x="18" y="32" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#38bdf8">4. CONSUMERS &amp; STACK</text>
+
+    <rect x="16" y="48" width="216" height="74" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="74" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">Self-Contained HTML / CSV</text>
+    <text x="28" y="96" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">Inline SVG · Zero CDN · Air-gap</text>
+    <text x="28" y="112" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">xpengmate html / export</text>
+
+    <rect x="16" y="134" width="216" height="78" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="160" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">PostgreSQL + Grafana</text>
+    <text x="28" y="182" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">4 dashboards · grafana_pg_sync</text>
+    <text x="28" y="199" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">docker compose --profile grafana</text>
+
+    <rect x="16" y="224" width="216" height="78" rx="10" fill="#13233b" stroke="#1e3a5f"/>
+    <text x="28" y="250" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">MQTT Broker (Pub / Sub)</text>
+    <text x="28" y="272" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">HA Discovery · LWT · CarLink</text>
+    <text x="28" y="289" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">daemon --mqtt-broker / --sub</text>
+
+    <rect x="16" y="314" width="216" height="80" rx="10" fill="#13233b" stroke="#34d399" stroke-opacity="0.6"/>
+    <text x="28" y="340" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#ecfdf5">Home Assistant (HACS)</text>
+    <text x="28" y="362" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">sqlite RO bridge · offline preview</text>
+    <text x="28" y="379" font-family="ui-monospace, monospace" font-size="11" fill="#fbbf24">8 services · ControlGate default-deny</text>
+  </g>
+
+  <!-- Arrows between columns -->
+  <line x1="278" y1="220" x2="314" y2="220" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="636" y1="270" x2="672" y2="270" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+  <line x1="870" y1="196" x2="906" y2="196" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="870" y1="286" x2="906" y2="286" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="870" y1="376" x2="906" y2="376" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="870" y1="472" x2="906" y2="472" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+
+  <!-- Bottom Governance Bar -->
+  <g transform="translate(42, 550)">
+    <rect width="1116" height="76" rx="12" fill="#111d32" stroke="#f59e0b" stroke-opacity="0.55" stroke-dasharray="6 4"/>
+    <text x="22" y="30" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#fbbf24">GOVERNANCE &amp; IMMUNITY GUARDRAILS (CI ENFORCED)</text>
+    <text x="22" y="54" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="#cbd5e1">• scripts/redline_scan.py (0 violations)   • Binary allowlist gate (0 untracked/unexpected binaries)   • Self-contained .gitignore   • Offline pytest (py3.9 + py3.12 + HA harness)</text>
+  </g>
+</svg>

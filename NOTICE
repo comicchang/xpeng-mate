@@ -1,0 +1,34 @@
+XPengMate
+Copyright (c) 2026 XPengMate contributors
+
+本项目以 MIT License 发布，全文见 LICENSE。本文件依据 docs/SANITIZATION.md §4 披露：
+源码中静态常量的来源，设计灵感来源，以及第三方依赖与商标说明。
+
+
+1. 零密钥与公开域名说明（非用户凭据）
+
+本仓库**不分发任何解密密钥、签名密钥或用户凭据**（零 appSecret、零 salt.key、零 App Group/MMKV 解密密钥、零用户 token）。
+- src/xpengmate/constants.py 仅保留生产 API 公开域名（PRODUCTION_BASE）及运行时环境变量名（XPENG_APPGROUP_KEY）。
+- 解密本人设备 App Group plist、MMKV 或计算请求签名所需的全部应用级与用户级参数，均由使用者通过 scripts/extract/ 工具脚本从本人合法持有的 IPA / APK / 设备备份中在本地离线提取，并通过环境变量、本地 0600 配置文件或加密 Vault 注入。
+
+
+2. 设计灵感来源
+
+本项目的产品形态（本地采集 + 自托管报表）受 TeslaMate 启发。TeslaMate 以 GNU AGPL-3.0 许可证发布。
+本项目未复制、改写、翻译或链接 TeslaMate 的任何源代码，全部实现均为独立编写。因此本项目不包含 TeslaMate 的代码。
+
+同一领域的参考项目 dale0525/XPeng（GitHub: dale0525/XPeng）为本项目提供了结构层面的借鉴：其手机客户端的指令注册表、命令回执三态（pending/success/failed/unconfirmed）与增量状态合并等组织方式，分别对应本项目的 src/xpengmate/car_commands.py 与 src/xpengmate/status_merge.py。上述结构按 MIT 许可证引用（作者于 2026-12-13 确认上游以 MIT 发布，上游 LICENSE 文件待补入，以上游仓库实际文件为准）；本项目的实现为独立编写，未复制、改写或翻译其源代码与文档，全部常量取自本项目既有代码。
+
+
+3. 第三方依赖
+
+- 核心运行时依赖为空，仅使用 Python 标准库。
+- 可选依赖 cryptography（pyproject.toml 的 [crypto] extra，用于 AES 解密与 XP-Authorization 构造）、paho-mqtt（[mqtt] extra，用于自有 broker MQTT 状态发布与订阅）与 psycopg（[postgres] extra，用于 Grafana PostgreSQL 同步脚本）均由各自上游项目的许可证约束，不随本仓库分发。
+- 开发依赖 pytest、cryptography（dependency-groups.dev）同样由其上游许可证约束，不随本仓库分发。
+- Grafana 仪表盘 JSON（grafana/dashboards/）与 Home Assistant 集成（custom_components/xpeng_mate/）为本项目编写。
+
+
+4. 商标与非官方声明
+
+XPeng 与小鹏是小鹏汽车的商标或名称。Grafana、Home Assistant、HACS、TeslaMate 是其各自权利人的商标或项目名称。
+本项目使用这些名称仅用于说明其功能对象或兼容关系，不暗示隶属、授权或背书。本项目与小鹏汽车及其关联方无任何关系。

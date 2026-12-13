@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "配置 XPengMate",
+        "description": "配置 XPengMate 的本地数据接入方式。\n\n- `sqlite` 模式：以只读方式读取本地 `xpengmate.db` 最新车况快照（不联网，控车命令保持停发）。\n- `offline` 模式：仅校验 `data_dir/shared_prefs/` 明文 XML 并返回脱敏预览数据。",
+        "data": {
+          "data_dir": "数据目录",
+          "scan_interval": "轮询间隔（秒）",
+          "transport": "传输模式",
+          "db_path": "SQLite 数据库路径（可选，用于 sqlite 模式）",
+          "vin": "车辆 VIN 过滤（可选，用于 sqlite 模式）"
+        }
+      }
+    },
+    "error": {
+      "invalid_data_dir": "无效的数据目录：目录必须存在且包含 shared_prefs/",
+      "invalid_db_path": "未找到指定的 SQLite 数据库文件",
+      "no_tokens": "数据目录中未找到访问令牌（仅支持明文 XML）",
+      "unknown": "未知错误"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "is_locked": {
+        "name": "车门锁"
+      },
+      "is_charging": {
+        "name": "充电中"
+      },
+      "is_plugged_in": {
+        "name": "已插枪"
+      }
+    },
+    "climate": {
+      "air_conditioning": {
+        "name": "空调"
+      }
+    },
+    "lock": {
+      "door_lock": {
+        "name": "门锁控制"
+      }
+    },
+    "switch": {
+      "charging": {
+        "name": "充电开关"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "剩余电量"
+      },
+      "range": {
+        "name": "剩余续航"
+      },
+      "charge_status": {
+        "name": "充电状态"
+      },
+      "location": {
+        "name": "位置"
+      }
+    }
+  },
+  "services": {
+    "find_vehicle": {
+      "name": "寻车",
+      "description": "闪灯并鸣笛以定位车辆。"
+    },
+    "whistle": {
+      "name": "鸣笛",
+      "description": "远程鸣笛。"
+    },
+    "double_flash": {
+      "name": "双闪",
+      "description": "远程闪烁双闪警示灯。"
+    },
+    "open_trunk": {
+      "name": "打开后备箱",
+      "description": "远程打开车辆后备箱。"
+    },
+    "close_trunk": {
+      "name": "关闭后备箱",
+      "description": "远程关闭车辆后备箱。"
+    },
+    "start_vehicle": {
+      "name": "远程启动",
+      "description": "远程启动车辆。"
+    },
+    "start_charging": {
+      "name": "开始充电",
+      "description": "远程开始车辆充电。"
+    },
+    "stop_charging": {
+      "name": "停止充电",
+      "description": "远程停止车辆充电。"
+    }
+  }
+}

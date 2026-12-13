@@ -1,0 +1,176 @@
+{
+  "uid": "xpeng-states",
+  "title": "XPeng 车辆状态与数据新鲜度",
+  "tags": ["xpeng", "states"],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "vin",
+        "label": "车辆 VIN",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+        "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "最近快照距今 (秒)",
+      "description": "快照数据龄：当前时刻减去最近一次 vehicle_states 采样时间。",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT ${__to} / 1000.0 - MAX(observed_at) AS age_s FROM vehicle_states WHERE vin = ${vin:sqlstring}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "区间内快照数",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COUNT(*) AS snapshots FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "区间轮询失败次数",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT COUNT(*) AS failures FROM poll_log WHERE vin = ${vin:sqlstring} AND ok = 0 AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "当前是否充电 / 空调",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT charging AS charging, hvac_on AS hvac FROM vehicle_states WHERE vin = ${vin:sqlstring} ORDER BY observed_at DESC LIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "各端点轮询健康度",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT endpoint, COUNT(*) AS polls, SUM(ok) AS ok_polls, MAX(observed_at) AS last_poll_at, AVG(duration_ms) AS avg_ms FROM poll_log WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 GROUP BY endpoint ORDER BY endpoint"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "最近轮询记录",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT observed_at, endpoint, ok, code, msg, rows, duration_ms FROM poll_log WHERE vin = ${vin:sqlstring} ORDER BY observed_at DESC LIMIT 100"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "快照采样间隔 (秒)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 12 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT observed_at AS time, observed_at - LAG(observed_at) OVER (ORDER BY observed_at) AS gap_s FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "最新四轮胎压 (unconfirmed)",
+      "description": "最近一条带胎压读数的 vehicle_states 快照（原值展示，单位未经真机校准）。",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 21 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT tire_fl AS fl, tire_fr AS fr, tire_rl AS rl, tire_rr AS rr FROM vehicle_states WHERE vin = ${vin:sqlstring} AND (tire_fl IS NOT NULL OR tire_fr IS NOT NULL OR tire_rl IS NOT NULL OR tire_rr IS NOT NULL) ORDER BY observed_at DESC LIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "四轮胎压趋势 (unconfirmed)",
+      "description": "四轮胎压原值随时间变化曲线（FL/FR/RL/RR，单位未经真机校准）。",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 25 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT observed_at AS time, tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 AND (tire_fl IS NOT NULL OR tire_fr IS NOT NULL OR tire_rl IS NOT NULL OR tire_rr IS NOT NULL) ORDER BY observed_at"
+        }
+      ]
+    }
+  ]
+}

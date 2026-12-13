@@ -1,0 +1,80 @@
+# 1. Local Secrets, Env, Configs, State & Runtime Locks
+.env
+.env.*
+!.env.example
+/.envs/
+*.plist
+*.credentials.json
+credentials*.json
+creds*.json
+tee*.json
+*.token
+*.pid
+*.incoming.[0-9]*
+xpengmate-extracted/
+
+# 2. Language Virtualenv, Bytecode & Test/Lint Caches
+.venv/
+venv/
+env/
+.python-version
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# 3. Native / Platform Build Outputs
+build/
+dist/
+*.o
+*.so
+*.dylib
+*.apk
+*.ipa
+*.jar
+
+# 4. Large Binaries, Local Databases & Exported Reports
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bin
+*.tar.gz
+*.zip
+xpengmate-report.html
+# Reports written to a custom --out path are NOT matched above: ignore them yourself.
+
+# 5. Narrow Runtime Artifacts & Private Snapshots
+artifacts/
+/local/
+/work/
+
+# 6. Temp Files, Backups, OS & Editor Junk
+*.tmp
+*.bak
+*.orig
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# 7. Local Agent & Tooling Overlays
+/.drafts/
+.agents/
+.claude/
+.codex/
+.dotai/
+.omp/
+.omo/
+.serena/
+.memsearch/
+.code-review-graph/
