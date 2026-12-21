@@ -382,10 +382,16 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--rate", type=float, default=0.0,
                     help="fallback electricity rate per kWh when session has no tariff (default: 0.0)")
 
-    hd = add("ha-dashboard", "generate Home Assistant Lovelace V2 dashboard JSON")
+    hd = add("ha-dashboard", "generate Home Assistant Lovelace cockpit dashboard JSON")
     hd.add_argument("--title", default="小鹏汽车", help="dashboard title")
     hd.add_argument("--url-path", default="xpeng-mate", help="dashboard url_path (must include '-')")
     hd.add_argument("--entity-prefix", default="xpeng_vehicle", help="HA entity prefix")
+    hd.add_argument("--style", choices=("teslamate", "eva"), default="teslamate",
+                    help="visual preset: teslamate (default) or eva (NERV/MAGI CRT style)")
+    hd.add_argument("--theme", default=None,
+                    help="view theme override (default: xpeng-cockpit or xpeng-eva; pass '' to inherit global HA theme)")
+    hd.add_argument("--with-eva-tab", action="store_true", default=False,
+                    help="append an optional EVA / NERV CRT tab to the teslamate dashboard")
     hd.add_argument("--raw", action="store_true", default=False,
                     help="emit raw Lovelace config without .storage envelope")
     hd.add_argument("--out", default=None, help="write JSON to path instead of stdout")
@@ -1804,6 +1810,9 @@ def cmd_ha_dashboard(args) -> int:
         title=args.title,
         url_path=args.url_path,
         entity_prefix=args.entity_prefix,
+        style=args.style,
+        theme=args.theme,
+        include_eva_view=bool(args.with_eva_tab),
         storage_envelope=not args.raw,
     )
     text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"

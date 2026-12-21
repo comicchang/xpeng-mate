@@ -1,0 +1,72 @@
+# XPengMate Evangelion / NERV MAGI Console Theme for Home Assistant
+# Inspired by https://www.ff.bio/ui/evangelion (1995 NERV CRT palette)
+# Place in <ha-config>/themes/xpeng-eva/xpeng-eva.yaml
+# and enable in configuration.yaml:
+#   frontend:
+#     themes: !include_dir_merge_named themes
+
+xpeng-eva:
+  primary-font-family: "'SF Mono', 'JetBrains Mono', 'Menlo', 'Hiragino Mincho ProN', 'PingFang SC', ui-monospace, monospace"
+  paper-font-common-base_-_font-family: "var(--primary-font-family)"
+  paper-font-body1_-_font-family: "var(--primary-font-family)"
+  paper-font-subhead_-_font-family: "var(--primary-font-family)"
+  paper-font-headline_-_font-family: "var(--primary-font-family)"
+  paper-font-title_-_font-family: "var(--primary-font-family)"
+
+  # Sharp geometric CRT chrome (zero soft glassmorphism)
+  ha-card-border-radius: "2px"
+  ha-card-border-width: "1px"
+  ha-dialog-border-radius: "2px"
+  border-radius: "2px"
+  masonry-view-card-margin: "8px"
+
+  # True CRT near-black & NERV phosphor amber palette (ff.bio/ui/evangelion)
+  primary-background-color: "#060405"
+  secondary-background-color: "#0B0607"
+  lovelace-background: "#060405"
+  card-background-color: "#0B0607"
+  ha-card-background: "#0B0607"
+  ha-card-border-color: "rgba(240, 135, 36, 0.50)"
+  ha-card-box-shadow: "0 0 12px rgba(240, 135, 36, 0.14)"
+  divider-color: "rgba(240, 135, 36, 0.24)"
+  outline-color: "rgba(240, 135, 36, 0.36)"
+
+  # Header & sidebar
+  app-header-background-color: "#060405"
+  app-header-text-color: "#F08724"
+  sidebar-background-color: "#060405"
+  sidebar-text-color: "#F4E8DC"
+  sidebar-icon-color: "rgba(240, 135, 36, 0.72)"
+  sidebar-selected-background-color: "rgba(240, 135, 36, 0.14)"
+  sidebar-selected-text-color: "#F08724"
+  sidebar-selected-icon-color: "#F08724"
+
+  # Warm CRT readouts & semantic accents
+  primary-text-color: "#F4E8DC"
+  secondary-text-color: "rgba(244, 232, 220, 0.62)"
+  disabled-text-color: "rgba(244, 232, 220, 0.34)"
+
+  primary-color: "#F08724"
+  accent-color: "#5EE39B"
+  state-icon-color: "#F08724"
+  state-icon-active-color: "#5EE39B"
+  success-color: "#5EE39B"
+  warning-color: "#F08724"
+  error-color: "#E31C18"
+  info-color: "#4C96FF"
+
+  # Mushroom controls (sharp tactical aesthetic)
+  mush-card-primary-font-size: "13px"
+  mush-card-secondary-font-size: "11px"
+  mush-card-primary-font-weight: "700"
+  mush-control-border-radius: "2px"
+  mush-chip-border-radius: "2px"
+  mush-chip-background: "#12090A"
+  mush-chip-box-shadow: "none"
+  mush-rgb-disabled: "244, 232, 220"
+  mush-rgb-teal: "94, 227, 155"
+  mush-rgb-cyan: "76, 150, 255"
+  mush-rgb-green: "94, 227, 155"
+  mush-rgb-amber: "240, 135, 36"
+  mush-rgb-red: "227, 28, 24"
+  mush-rgb-blue: "76, 150, 255"

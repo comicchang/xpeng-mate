@@ -89,8 +89,8 @@ class XPengClimate(CoordinatorEntity, ClimateEntity):
 
     @property
     def current_temperature(self) -> float | None:
-        """Cabin temperature is not exposed by the API; report unknown."""
-        return None
+        """Cabin temperature in Celsius, or None (unknown) until reported."""
+        return self.coordinator.data.cabin_temp
 
     async def async_set_hvac_mode(self, hvac_mode: HVACMode) -> None:
         """Set HVAC mode."""

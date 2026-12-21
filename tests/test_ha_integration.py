@@ -354,6 +354,9 @@ class TestControlSurface:
             stub_coordinator(is_climate_on=True, climate_temp=22.5), entry, None)
         assert climate.target_temperature == 22.5
         assert climate.current_temperature is None
+        with_cabin = XPengClimate(
+            stub_coordinator(is_climate_on=False, cabin_temp=19.5), entry, None)
+        assert with_cabin.current_temperature == 19.5
 
     def test_climate_unknown_temperature_stays_unknown(self):
         entry = MockConfigEntry(domain=DOMAIN, data={})

@@ -1,4 +1,4 @@
-"""Tests for the Home Assistant Lovelace Dashboard V2 generator."""
+"""Tests for the TeslaMate-inspired Home Assistant Lovelace Dashboard generator."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from xpengmate.ha_dashboard import build_lovelace_dashboard
+from xpengmate.ha_dashboard import DEFAULT_THEME, EVA_THEME, build_lovelace_dashboard
 
 EXPECTED_ENTITIES_TEMPLATE = (
     # Core 14
@@ -75,23 +75,37 @@ def test_storage_envelope_true_and_false() -> None:
     assert raw["title"] == "我的小鹏"
 
 
-def test_two_sections_views_structure() -> None:
+def test_three_sections_views_structure_and_theme() -> None:
     config = build_lovelace_dashboard(storage_envelope=False)
     views = config["views"]
-    assert len(views) == 2
+    assert len(views) == 3
 
-    cockpit, diagnostics = views
-    assert cockpit["path"] == "cockpit"
-    assert cockpit["title"] == "驾驶舱"
-    assert cockpit["type"] == "sections"
-    assert cockpit["max_columns"] == 3
-    assert len(cockpit["sections"]) == 5
+    overview, controls, diagnostics = views
+    assert overview["path"] == "overview"
+    assert overview["title"] == "概览"
+    assert overview["type"] == "sections"
+    assert overview["max_columns"] == 2
+    assert overview["theme"] == DEFAULT_THEME
+    assert len(overview["sections"]) == 2
+
+    assert controls["path"] == "controls"
+    assert controls["title"] == "车控"
+    assert controls["type"] == "sections"
+    assert controls["max_columns"] == 2
+    assert controls["theme"] == DEFAULT_THEME
+    assert len(controls["sections"]) == 2
 
     assert diagnostics["path"] == "diagnostics"
-    assert diagnostics["title"] == "实体与诊断"
+    assert diagnostics["title"] == "诊断"
     assert diagnostics["type"] == "sections"
     assert diagnostics["max_columns"] == 2
+    assert diagnostics["theme"] == DEFAULT_THEME
     assert len(diagnostics["sections"]) == 2
+
+    # Empty or None theme omits the per-view theme key across all views
+    no_theme = build_lovelace_dashboard(theme="", storage_envelope=False)
+    for view in no_theme["views"]:
+        assert "theme" not in view
 
 
 @pytest.mark.parametrize("prefix", ["xpeng_vehicle", "g6_custom"])
@@ -105,7 +119,7 @@ def test_all_23_entities_referenced_with_prefix(prefix: str) -> None:
         assert entity_id in serialized, f"missing entity in dashboard: {entity_id}"
 
     # Verify diagnostics entities card lists all 23 entities with secondary_info
-    diagnostics = config["views"][1]
+    diagnostics = config["views"][2]
     entities_cards = [
         c for c in _walk_cards(diagnostics) if c["type"] == "entities"
     ]
@@ -116,60 +130,70 @@ def test_all_23_entities_referenced_with_prefix(prefix: str) -> None:
     assert all(r["secondary_info"] == "last-updated" for r in rows)
 
 
-def test_cockpit_cards_map_amap_and_confirmations() -> None:
+def test_teslamate_button_free_overview_and_dedicated_controls() -> None:
     config = build_lovelace_dashboard(storage_envelope=False)
-    cockpit = config["views"][0]
-    cards = _walk_cards(cockpit)
-    card_types = {c["type"] for c in cards}
+    overview, controls, diagnostics = config["views"]
 
-    for required_type in (
-        "custom:mushroom-template-card",
-        "custom:mushroom-chips-card",
-        "custom:mushroom-climate-card",
-        "custom:mushroom-lock-card",
-        "custom:mini-graph-card",
-        "gauge",
-        "tile",
+    overview_cards = _walk_cards(overview["sections"])
+    overview_types = {c["type"] for c in overview_cards}
+    assert overview_types == {
+        "grid",
         "map",
-        "markdown",
+        "custom:button-card",
+        "custom:mini-graph-card",
+    }
+
+    # Zero buttons, switches, chips, or headings on the TeslaMate-style Overview
+    for forbidden in (
+        "heading",
+        "tile",
+        "custom:mushroom-chips-card",
+        "custom:mushroom-template-card",
+        "custom:mushroom-lock-card",
+        "custom:mushroom-climate-card",
     ):
-        assert required_type in card_types, f"missing card type: {required_type}"
+        assert forbidden not in overview_types
+
+    # Single TeslaMate key-value vehicle summary card with correct LOCK polarity,
+    # live state duration, projected 100% range, Geo-Fence, and Amap/OSM links
+    button_cards = [c for c in overview_cards if c["type"] == "custom:button-card"]
+    assert len(button_cards) == 1
+    tbl_js = button_cards[0]["custom_fields"]["tbl"]
+    assert "lockEnt === 'locked'" in tbl_js
+    assert "lockBin === 'off'" in tbl_js
+    assert "last_changed" in tbl_js
+    assert "满电约" in tbl_js
+    assert "uri.amap.com/marker" in tbl_js
+    assert "openstreetmap.org" in tbl_js
+    assert "gcj02_latitude" in tbl_js
+    assert "gcj02_longitude" in tbl_js
 
     # Native HA map card plotting vehicle_tracker
-    map_cards = [c for c in cards if c["type"] == "map"]
+    map_cards = [c for c in overview_cards if c["type"] == "map"]
     assert len(map_cards) == 1
-    map_card = map_cards[0]
-    assert map_card["entities"] == ["device_tracker.xpeng_vehicle_vehicle_tracker"]
-    assert map_card["default_zoom"] == 15
-    assert map_card["hours_to_show"] == 24
-    assert map_card["aspect_ratio"] == "16:10"
+    assert map_cards[0]["entities"] == ["device_tracker.xpeng_vehicle_vehicle_tracker"]
 
-    # Markdown action bar with Amap (GCJ-02) & OSM (WGS-84) links
-    md_cards = [c for c in cards if c["type"] == "markdown"]
-    assert len(md_cards) == 1
-    md_text = md_cards[0]["content"]
-    assert "uri.amap.com/marker" in md_text
-    assert "gcj02_latitude" in md_text
-    assert "gcj02_longitude" in md_text
-    assert "openstreetmap.org" in md_text
+    # Three calm 24h mini-graph cards on right column (SoC, range, cabin temp)
+    mini_graphs = [c for c in overview_cards if c["type"] == "custom:mini-graph-card"]
+    assert len(mini_graphs) == 3
 
-    # All 6 quick command buttons must carry confirmation dialogs
+    # Dedicated controls view holds climate, lock, charging & 6 confirmed commands
+    control_cards = _walk_cards(controls)
+    climate_cards = [c for c in control_cards if c["type"] == "custom:mushroom-climate-card"]
+    assert len(climate_cards) == 1
+    assert climate_cards[0]["hvac_modes"] == ["cool", "off"]
     cmd_cards = [
         c
-        for c in cards
-        if c.get("tap_action", {}).get("action") == "call-service"
+        for c in control_cards
+        if c.get("tap_action", {}).get("action") == "perform-action"
     ]
     assert len(cmd_cards) == 6
     for cmd in cmd_cards:
-        assert cmd["tap_action"]["service"].startswith("xpeng_mate.")
+        assert cmd["tap_action"]["perform_action"].startswith("xpeng_mate.")
         assert cmd["tap_action"]["confirmation"]["text"]
 
-    # Dual mini-graph-card for battery & remaining range
-    mini_graphs = [c for c in cards if c["type"] == "custom:mini-graph-card"]
-    assert len(mini_graphs) == 2
-
     # History graph in diagnostics covers battery, range, cabin temp, charge power, TPMS
-    diag_cards = _walk_cards(config["views"][1])
+    diag_cards = _walk_cards(diagnostics)
     history_cards = [c for c in diag_cards if c["type"] == "history-graph"]
     assert len(history_cards) == 1
     hg_entities = set(history_cards[0]["entities"])
@@ -185,15 +209,76 @@ def test_cockpit_cards_map_amap_and_confirmations() -> None:
     }.issubset(hg_entities)
 
 
+def test_cockpit_theme_file_exists_and_has_dark_and_light_modes() -> None:
+    theme_path = Path("homeassistant/themes/xpeng-cockpit.yaml")
+    assert theme_path.is_file()
+    text = theme_path.read_text(encoding="utf-8")
+    assert f"{DEFAULT_THEME}:" in text
+    assert "modes:" in text
+    assert "dark:" in text
+    assert "light:" in text
+
+    eva_path = Path("homeassistant/themes/xpeng-eva.yaml")
+    assert eva_path.is_file()
+    eva_text = eva_path.read_text(encoding="utf-8")
+    assert f"{EVA_THEME}:" in eva_text
+    assert "#060405" in eva_text
+    assert "#F08724" in eva_text
+    assert "#E31C18" in eva_text
+
+
+def test_optional_eva_style_and_extra_tab() -> None:
+    # Full EVA preset uses xpeng-eva theme and MAGI overview
+    eva_full = build_lovelace_dashboard(style="eva", storage_envelope=False)
+    assert len(eva_full["views"]) == 3
+    assert eva_full["views"][0]["theme"] == EVA_THEME
+    assert eva_full["views"][0]["title"] == "MAGI // 概览"
+    eva_cards = _walk_cards(eva_full["views"][0]["sections"])
+    eva_btn = [c for c in eva_cards if c["type"] == "custom:button-card"]
+    assert len(eva_btn) == 1
+    eva_js = eva_btn[0]["custom_fields"]["eva"]
+    assert "NERV // MAGI-01 MELCHIOR" in eva_js
+    assert "A.T. FIELD" in eva_js
+    assert "UMBILICAL" in eva_js
+    assert "ENTRY PLUG" in eva_js
+    assert "lockEnt === 'locked'" in eva_js
+    assert "lockBin === 'off'" in eva_js
+
+    # Optional 4th EVA tab appended to calm TeslaMate default
+    hybrid = build_lovelace_dashboard(
+        style="teslamate",
+        include_eva_view=True,
+        storage_envelope=False,
+    )
+    assert len(hybrid["views"]) == 4
+    assert [v["path"] for v in hybrid["views"]] == [
+        "overview",
+        "controls",
+        "diagnostics",
+        "eva",
+    ]
+    assert hybrid["views"][0]["theme"] == DEFAULT_THEME
+    assert hybrid["views"][3]["theme"] == EVA_THEME
+
+    with pytest.raises(ValueError, match="unsupported style"):
+        build_lovelace_dashboard(style="unknown")
+
+
 def test_empty_prefix_rejected() -> None:
     with pytest.raises(ValueError, match="entity_prefix"):
         build_lovelace_dashboard(entity_prefix="   ")
 
 
 def test_no_private_ips_vins_or_secrets() -> None:
-    dashboard = build_lovelace_dashboard(storage_envelope=True)
+    dashboard = build_lovelace_dashboard(include_eva_view=True, storage_envelope=True)
     text = json.dumps(dashboard, ensure_ascii=False)
     module_text = Path("src/xpengmate/ha_dashboard.py").read_text(encoding="utf-8")
+    theme_text = Path("homeassistant/themes/xpeng-cockpit.yaml").read_text(
+        encoding="utf-8"
+    )
+    eva_theme_text = Path("homeassistant/themes/xpeng-eva.yaml").read_text(
+        encoding="utf-8"
+    )
 
     private_ip = re.compile(
         r"(?<![\d.])(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
@@ -209,7 +294,12 @@ def test_no_private_ips_vins_or_secrets() -> None:
     )
     coord_pair = re.compile(r"(?<![\d.])\d{1,3}\.\d{4,},\s*\d{1,3}\.\d{4,}(?![\d.])")
 
-    for label, blob in (("dashboard_json", text), ("module_source", module_text)):
+    for label, blob in (
+        ("dashboard_json", text),
+        ("module_source", module_text),
+        ("theme_yaml", theme_text),
+        ("eva_theme_yaml", eva_theme_text),
+    ):
         assert not private_ip.search(blob), f"private IP found in {label}"
         assert not vin_shape.search(blob), f"VIN shape found in {label}"
         assert not coord_pair.search(blob), f"coordinate pair found in {label}"

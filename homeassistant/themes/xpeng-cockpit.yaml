@@ -1,0 +1,127 @@
+# XPengMate XOS Cockpit Theme for Home Assistant
+# Place in <ha-config>/themes/xpeng-cockpit/xpeng-cockpit.yaml
+# and enable in configuration.yaml:
+#   frontend:
+#     themes: !include_dir_merge_named themes
+
+xpeng-cockpit:
+  primary-font-family: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PingFang SC', 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif"
+  paper-font-common-base_-_font-family: "var(--primary-font-family)"
+  paper-font-body1_-_font-family: "var(--primary-font-family)"
+  paper-font-subhead_-_font-family: "var(--primary-font-family)"
+  paper-font-headline_-_font-family: "var(--primary-font-family)"
+  paper-font-title_-_font-family: "var(--primary-font-family)"
+
+  ha-card-border-radius: "20px"
+  ha-card-border-width: "1px"
+  ha-dialog-border-radius: "20px"
+  border-radius: "20px"
+  masonry-view-card-margin: "8px"
+
+  # Mushroom refinement tokens
+  mush-card-primary-font-size: "14px"
+  mush-card-secondary-font-size: "12px"
+  mush-card-primary-font-weight: "600"
+  mush-spacing: "10px"
+  mush-chip-height: "34px"
+  mush-chip-border-radius: "999px"
+  mush-chip-font-size: "12px"
+  mush-chip-font-weight: "500"
+  mush-control-border-radius: "14px"
+
+  modes:
+    dark:
+      # Canvas & surfaces (deep midnight automotive slate)
+      primary-background-color: "#0B0F17"
+      secondary-background-color: "#0F1522"
+      lovelace-background: "#0B0F17"
+      card-background-color: "#121927"
+      ha-card-background: "rgba(18, 25, 39, 0.92)"
+      ha-card-border-color: "rgba(148, 163, 184, 0.12)"
+      ha-card-box-shadow: "0 8px 24px rgba(0, 0, 0, 0.28)"
+      divider-color: "rgba(148, 163, 184, 0.12)"
+      outline-color: "rgba(148, 163, 184, 0.14)"
+
+      # Seamless header & sidebar
+      app-header-background-color: "#0B0F17"
+      app-header-text-color: "#E2E8F0"
+      sidebar-background-color: "#0D1320"
+      sidebar-text-color: "#CBD5E1"
+      sidebar-icon-color: "#64748B"
+      sidebar-selected-background-color: "rgba(0, 212, 170, 0.12)"
+      sidebar-selected-text-color: "#00D4AA"
+      sidebar-selected-icon-color: "#00D4AA"
+
+      # Typography
+      primary-text-color: "#F1F5F9"
+      secondary-text-color: "#94A3B8"
+      disabled-text-color: "#475569"
+
+      # Restrained XPeng XOS brand & semantic accents
+      primary-color: "#00D4AA"
+      accent-color: "#38BDF8"
+      state-icon-color: "#94A3B8"
+      state-icon-active-color: "#00D4AA"
+      success-color: "#10B981"
+      warning-color: "#F59E0B"
+      error-color: "#EF4444"
+      info-color: "#38BDF8"
+
+      # Chips & controls
+      mush-chip-background: "rgba(25, 34, 52, 0.85)"
+      mush-chip-box-shadow: "none"
+      mush-rgb-disabled: "100, 116, 139"
+      mush-rgb-teal: "0, 212, 170"
+      mush-rgb-cyan: "56, 189, 248"
+      mush-rgb-green: "16, 185, 129"
+      mush-rgb-amber: "245, 158, 11"
+      mush-rgb-red: "239, 68, 68"
+      mush-rgb-blue: "56, 189, 248"
+
+    light:
+      # Canvas & surfaces (clean porcelain automotive light)
+      primary-background-color: "#F2F5F9"
+      secondary-background-color: "#E9EEF5"
+      lovelace-background: "#F2F5F9"
+      card-background-color: "#FFFFFF"
+      ha-card-background: "#FFFFFF"
+      ha-card-border-color: "rgba(15, 23, 42, 0.07)"
+      ha-card-box-shadow: "0 4px 18px rgba(15, 23, 42, 0.05)"
+      divider-color: "rgba(15, 23, 42, 0.08)"
+      outline-color: "rgba(15, 23, 42, 0.08)"
+
+      # Seamless header & sidebar
+      app-header-background-color: "#F2F5F9"
+      app-header-text-color: "#0F172A"
+      sidebar-background-color: "#FFFFFF"
+      sidebar-text-color: "#334155"
+      sidebar-icon-color: "#64748B"
+      sidebar-selected-background-color: "rgba(13, 148, 136, 0.10)"
+      sidebar-selected-text-color: "#0D9488"
+      sidebar-selected-icon-color: "#0D9488"
+
+      # Typography
+      primary-text-color: "#0F172A"
+      secondary-text-color: "#64748B"
+      disabled-text-color: "#94A3B8"
+
+      # Restrained XPeng XOS brand & semantic accents
+      primary-color: "#0D9488"
+      accent-color: "#0284C7"
+      state-icon-color: "#64748B"
+      state-icon-active-color: "#0D9488"
+      success-color: "#059669"
+      warning-color: "#D97706"
+      error-color: "#DC2626"
+      info-color: "#0284C7"
+
+      # Chips & controls
+      mush-chip-background: "#FFFFFF"
+      mush-chip-box-shadow: "0 1px 4px rgba(15, 23, 42, 0.06)"
+      mush-rgb-disabled: "148, 163, 184"
+      mush-rgb-teal: "13, 148, 136"
+      mush-rgb-cyan: "2, 132, 199"
+      mush-rgb-green: "5, 150, 105"
+      mush-rgb-amber: "217, 119, 6"
+      mush-rgb-red: "220, 38, 38"
+      mush-rgb-blue: "2, 132, 199"
