@@ -5,3 +5,4 @@ R11	src/xpengmate/signing.py	1	public constant: MD5 of empty JSON body (iOS fall
 R11	tests/test_crypto_signing.py	6	test vectors: SHA-256 digest and NIST AES-GCM vectors
 R11	tests/test_http_cli.py	1	test fixture: placeholder device id
 R13	tests/test_credentials.py	3	test fixture: documentation-example and sentinel UUIDs
+R11	.github/workflows/hacs.yml	2	pinned GitHub Action commit SHAs (hacs/action, home-assistant/actions/hassfest)
