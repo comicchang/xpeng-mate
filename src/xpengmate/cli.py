@@ -41,7 +41,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from . import __version__, endpoints as E
 from .constants import CA_BUNDLE_ENV, EXTRA_HEADERS_ENV, WIDGET_BASE_ENV
 from .auth import load_credentials, select_choice
-from .clientinfo import DeviceProfile
+from .clientinfo import DeviceProfile, load_client_profile, redact_client_info
 from .collectors import Collector
 from .credentials import (Credentials, merge_env, request_missing_fields)
 from .errors import ConfigurationError, XPengMateError
@@ -370,6 +370,8 @@ def build_parser() -> argparse.ArgumentParser:
     doc.add_argument("--probe-network", action="store_true",
                      help="also send one real signed request (spends a little "
                           "of the owner's API quota)")
+    doc.add_argument("--redact", action="store_true", default=False,
+                     help="redact VINs in vehicle summaries and check details")
 
     ex = add("export", "write trips / charging / summary to CSV or JSON")
     ex.add_argument("--dataset", choices=("trips", "charging", "summary"),
@@ -379,8 +381,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="output path (default: <dataset>.<format> in cwd)")
     ex.add_argument("--vin", default=None, help="one VIN (default: all)")
 
-    add("check", "verify credentials and signing only")
-    add("dry-run", "print a signed request without sending it")
+    ck = add("check", "verify credentials and signing only")
+    ck.add_argument("--redact", action="store_true", default=False,
+                    help="redact uid, vin, device_id, XP-Uid, and XP-Client "
+                         "device/location fields in output")
+    dr = add("dry-run", "print a signed request without sending it")
+    dr.add_argument("--redact", action="store_true", default=False,
+                    help="redact XP-Uid and XP-Client device/location fields "
+                         "in output")
 
     iv = add("import-vault", "seal a credentials file into a Vault profile")
     iv.add_argument("--profile", default=None,
@@ -440,10 +448,9 @@ def _load_extra_headers() -> Optional[Dict[str, str]]:
 
 def _client(args) -> ApiClient:
     creds = _load(args)
-    profile = DeviceProfile.detect(
+    profile = load_client_profile(
         device_id=creds.device_id,
-        package_name=creds.app_id,
-        app_version="",
+        scheme=args.scheme,
     )
     return ApiClient(
         creds,
@@ -1298,7 +1305,8 @@ def cmd_doctor(args) -> int:
                         environ=dict(os.environ),
                         probe_network=args.probe_network,
                         overrides={"app_id": args.app_id,
-                                   "app_secret": args.app_secret})
+                                   "app_secret": args.app_secret},
+                        redact=bool(getattr(args, "redact", False)))
     if args.json:
         _out(report)
     else:
@@ -1353,10 +1361,32 @@ def cmd_export(args) -> int:
     return 0
 
 
+def _redact_identifier(value: Optional[str]) -> Dict[str, object]:
+    text = value or ""
+    return {"present": bool(text), "len": len(text)}
+
+
+def _redact_headers_for_cli(headers: Dict[str, str], *, redact: bool) -> Dict[str, object]:
+    shown = redact_headers(headers)
+    if not redact:
+        return shown
+    out: Dict[str, object] = {}
+    for k, v in shown.items():
+        low = k.lower()
+        if low == "xp-uid" and isinstance(v, str):
+            out[k] = _redact_identifier(v)
+        elif low == "xp-client" and isinstance(v, str):
+            out[k] = redact_client_info(v)
+        else:
+            out[k] = v
+    return out
+
+
 def cmd_check(args) -> int:
     """Verify everything except the network."""
     from .doctor import credentials_source, placeholder_fields
 
+    redact = bool(getattr(args, "redact", False))
     creds = _load(args)
     problems = []
     for name in request_missing_fields(creds):
@@ -1378,13 +1408,15 @@ def cmd_check(args) -> int:
         # describe the same credential differently send the operator to the
         # wrong file.
         "source": credentials_source(creds, args.credentials),
-        "uid": creds.uid,
-        "vin": creds.vin,
-        "device_id": creds.device_id,
+        "uid": _redact_identifier(creds.uid) if redact else creds.uid,
+        "vin": _redact_identifier(creds.vin) if redact else creds.vin,
+        "device_id": _redact_identifier(creds.device_id) if redact else creds.device_id,
         "app_id": creds.app_id,
         "tee_pool_size": len(pool) if pool else 0,
         "authorization_available": pool is not None,
     }
+    if redact:
+        checks["redacted"] = True
     if not problems:
         client = _client(args)
         endpoint = E.TRIPS_LIST
@@ -1393,7 +1425,7 @@ def cmd_check(args) -> int:
             _sample_request(endpoint, client.base_url),
             None,
         )
-        shown = redact_headers(headers)
+        shown = _redact_headers_for_cli(headers, redact=redact)
         checks["sample_headers"] = {
             k: (v if isinstance(v, dict)
                 else v[:40] + "..." if len(v) > 40 else v)
@@ -1416,17 +1448,21 @@ def cmd_check(args) -> int:
 
 def cmd_dry_run(args) -> int:
     """Build a signed request and print it; sends nothing."""
+    redact = bool(getattr(args, "redact", False))
     client = _client(args)
     endpoint = E.TRIPS_LIST
     full = _sample_request(endpoint, client.base_url)
     headers = client.build_headers(endpoint.method, full, None)
-    _out({
+    payload = {
         "method": endpoint.method,
         "url": full,
-        "headers": redact_headers(headers),
+        "headers": _redact_headers_for_cli(headers, redact=redact),
         "note": "Nothing was sent. XP-Signature covers the XP-* headers and "
                 "the query parameters shown above.",
-    })
+    }
+    if redact:
+        payload["redacted"] = True
+    _out(payload)
     return 0
 
 

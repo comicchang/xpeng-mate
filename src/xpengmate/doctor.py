@@ -54,6 +54,8 @@ These numbers are for comparing one vehicle against itself over time.
 
 from __future__ import annotations
 
+import json
+import os
 import sqlite3
 import sys
 import time
@@ -62,7 +64,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from . import __version__, crypto, endpoints as E
 from .auth import load_credentials
-from .clientinfo import DeviceProfile
+from .clientinfo import DeviceProfile, load_client_profile
+from .constants import CA_BUNDLE_ENV, EXTRA_HEADERS_ENV, WIDGET_BASE_ENV
 from .credentials import (CREDENTIAL_FIELDS, PLACEHOLDER_MARKERS,
                           REQUEST_REQUIRED_FIELDS, Credentials, blank_value,
                           merge_env, request_missing_fields)
@@ -207,12 +210,19 @@ def _confirmed_ok(checks: List[Dict[str, str]]) -> bool:
                for entry in checks)
 
 
+def _redact_vin(vin: str) -> str:
+    if not isinstance(vin, str) or len(vin) <= 8:
+        return "***"
+    return f"{vin[:4]}***{vin[-4:]}"
+
+
 def run_doctor(db_path: Union[str, Path],
                credentials_path: Optional[Union[str, Path]] = None,
                environ: Optional[Dict[str, str]] = None,
                *,
                probe_network: bool = False,
-               overrides: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
+               overrides: Optional[Mapping[str, str]] = None,
+               redact: bool = False) -> Dict[str, Any]:
     """Run every check and return a structured result.
 
     ``db_path`` and ``credentials_path`` are the same paths the CLI takes.
@@ -268,7 +278,7 @@ def run_doctor(db_path: Union[str, Path],
         finally:
             db.close()
 
-    checks.append(_network_check(creds, probe_network))
+    checks.append(_network_check(creds, probe_network, environ=environ))
 
     summary = {status: 0 for status in (OK, WARN, FAIL, SKIP)}
     for entry in checks:
@@ -282,7 +292,27 @@ def run_doctor(db_path: Union[str, Path],
     unranked = sorted({e["status"] for e in checks
                        if e["status"] not in _SEVERITY})
 
-    return {
+    if redact and reports:
+        vin_map = {
+            str(r["vin"]): _redact_vin(str(r["vin"]))
+            for r in reports
+            if r.get("vin")
+        }
+        redacted_reports: List[Dict[str, Any]] = []
+        for r in reports:
+            copy = dict(r)
+            if copy.get("vin") in vin_map:
+                copy["vin"] = vin_map[copy["vin"]]
+            redacted_reports.append(copy)
+        reports = redacted_reports
+        for entry in checks:
+            detail = entry.get("detail", "")
+            for raw_vin, masked_vin in vin_map.items():
+                if raw_vin in detail:
+                    detail = detail.replace(raw_vin, masked_vin)
+            entry["detail"] = detail
+
+    result: Dict[str, Any] = {
         "xpengmate_version": __version__,
         "python_version": "%d.%d.%d" % sys.version_info[:3],
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -295,6 +325,9 @@ def run_doctor(db_path: Union[str, Path],
         "healthy": summary[FAIL] == 0 and not unranked and _confirmed_ok(checks),
         "vehicles": reports,
     }
+    if redact:
+        result["redacted"] = True
+    return result
 
 
 # --- individual checks ------------------------------------------------------
@@ -832,7 +865,11 @@ def _gaps_check(reports: List[Dict[str, Any]]) -> Dict[str, str]:
     return _check("data_gaps", _worst(statuses), "; ".join(details))
 
 
-def _network_check(creds: Credentials, probe: bool) -> Dict[str, str]:
+def _network_check(
+    creds: Credentials,
+    probe: bool,
+    environ: Optional[Mapping[str, str]] = None,
+) -> Dict[str, str]:
     """One authenticated request, and only if one was asked for.
 
     The endpoint is the energy-report vehicle list: the cheapest authenticated
@@ -864,20 +901,47 @@ def _network_check(creds: Credentials, probe: bool) -> Dict[str, str]:
                       + ", ".join(missing))
 
     endpoint = E.ENERGY_VEHICLE_LIST
-    # package_name is left empty on purpose. ``pn`` is the Android package
-    # name the native clients read from AppUtils.getClientInfo, and this
-    # collector runs on a host that has none. ``creds.app_id`` must not stand
-    # in for it: that is the XP-Appid header value — a different field, as
-    # Credentials.app_name's own comment insists. An empty field is honest; a
-    # wrong one is a fingerprint the server can cross-check and reject.
-    profile = DeviceProfile.detect(device_id=creds.device_id)
-    # max_attempts=1: this is a probe, not a client. One request, one answer,
-    # no exponential backoff turning a health check into a minute of waiting.
-    client = ApiClient(creds, device=profile, max_attempts=1)
-    url = endpoint.url(client.base_url)
-    body = dumps({}) or b""
+    env = os.environ if environ is None else environ
+    platform_val = (env.get("XPENG_PLATFORM") or "").strip().lower()
+    scheme = "android" if platform_val == "android" else "ios"
+    client_type = 1 if scheme == "android" else 2
 
     try:
+        # package_name stays empty on host-detected defaults (``creds.app_id``
+        # is XP-Appid, not package_name). Operators who supply
+        # XPENG_CLIENT_INFO_JSON get the exact same DeviceProfile as CLI calls.
+        profile = load_client_profile(
+            device_id=creds.device_id,
+            scheme=scheme,
+            environ=env,
+        )
+        client_kwargs: Dict[str, Any] = {
+            "device": profile,
+            "max_attempts": 1,
+            "scheme": scheme,
+            "client_type": client_type,
+        }
+        ca_bundle = (env.get(CA_BUNDLE_ENV) or "").strip()
+        if ca_bundle:
+            client_kwargs["ca_bundle"] = ca_bundle
+        widget_base = (env.get(WIDGET_BASE_ENV) or "").strip()
+        if widget_base:
+            client_kwargs["widget_base_url"] = widget_base
+        raw_extra = (env.get(EXTRA_HEADERS_ENV) or "").strip()
+        if raw_extra:
+            parsed_extra = json.loads(raw_extra)
+            if not isinstance(parsed_extra, dict):
+                raise XPengMateError(
+                    f"{EXTRA_HEADERS_ENV} must be a JSON object"
+                )
+            client_kwargs["post_sign_headers"] = {
+                str(k): str(v) for k, v in parsed_extra.items()
+            }
+        # max_attempts=1: this is a probe, not a client. One request, one answer,
+        # no exponential backoff turning a health check into a minute of waiting.
+        client = ApiClient(creds, **client_kwargs)
+        url = endpoint.url(client.base_url)
+        body = dumps({}) or b""
         headers = client.build_headers(endpoint.method, url, body, None)
         # _send_with_retries returns the raw envelope, which is what carries the
         # business code. ApiClient.request() deliberately hides it behind an

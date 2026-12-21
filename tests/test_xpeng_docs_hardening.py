@@ -17,12 +17,19 @@ import plistlib
 import ssl
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-from xpengmate import cli, constants, endpoints as E
+from xpengmate import cli, constants, doctor, endpoints as E
 from xpengmate.auth.ios import load_widget_cache
+from xpengmate.clientinfo import (
+    ClientInfoBuilder,
+    DeviceProfile,
+    IOS_CLIENT_KEYS,
+    load_client_profile,
+    redact_client_info,
+)
 from xpengmate.collectors import CollectorReport
 from xpengmate.credentials import Credentials
 from xpengmate.crypto import ecb_encrypt
@@ -207,6 +214,247 @@ class TestWidgetCarStateCacheParser(unittest.TestCase):
             states_enc = load_widget_cache(enc_plist, appgroup_key=synth_key)
             self.assertEqual(states_enc[synth_vin].total_mileage, 23098.0)
             self.assertEqual(states_enc[synth_vin].battery_soc, 61.0)
+
+
+class TestClientInfoConfigAndRedaction(unittest.TestCase):
+    def test_unset_or_empty_object_falls_back_to_host_detect(self):
+        p_unset = load_client_profile(device_id="synth-dev-1", environ={})
+        self.assertEqual(p_unset.device_id, "synth-dev-1")
+        self.assertEqual(p_unset.package_name, "")
+        self.assertEqual(p_unset.key_format, "default")
+
+        p_empty = load_client_profile(
+            device_id="synth-dev-1",
+            environ={constants.CLIENT_INFO_ENV: "{}"},
+        )
+        self.assertEqual(p_empty.device_id, "synth-dev-1")
+        self.assertEqual(p_empty.key_format, "default")
+
+    def test_invalid_client_info_json_fails_closed(self):
+        for bad in (
+            "not-json",
+            '["list"]',
+            '{"format": "unknown"}',
+            '{"key_order": []}',
+            '{"key_order": [123]}',
+            '{"cr": "maybe"}',
+        ):
+            with self.assertRaises(ConfigurationError, msg=bad):
+                load_client_profile(environ={constants.CLIENT_INFO_ENV: bad})
+
+    def test_ios_layout_order_dynamic_timestamp_and_no_host_leakage(self):
+        cfg = {
+            "br": "SynthBrand",
+            "cn": "SynthStore",
+            "cp": "ARM64E",
+            "cr": "0",
+            "ma": "",
+            "me": "100000000000",
+            "mo": "SynthPhone",
+            "no": "6553565535",
+            "nt": "Wifi",
+            "pn": "com.example.synth",
+            "re": "1000*2000",
+            "ro": "SynthOS1.0",
+            "st": "2",
+            "sv": "1.0",
+            "ve": "5.99.0",
+            "tz": "Asia/Shanghai",
+            "t": "1111111111111",  # must be ignored in favor of per-request clock
+        }
+        profile = load_client_profile(
+            device_id="synth-uuid-99",
+            scheme="ios",
+            environ={constants.CLIENT_INFO_ENV: json.dumps(cfg)},
+        )
+        self.assertEqual(profile.key_format, "ios")
+        self.assertEqual(profile.device_id, "synth-uuid-99")
+
+        ticks = iter([1_700_000_000_001, 1_700_000_000_002])
+        builder = ClientInfoBuilder(profile, clock=lambda: next(ticks))
+        hdr1 = builder.build()
+        hdr2 = builder.build()
+
+        pairs1 = [seg.split("=", 1) for seg in hdr1.split(";")]
+        keys1 = tuple(k for k, _ in pairs1)
+        self.assertEqual(keys1, IOS_CLIENT_KEYS + ("tz",))
+        kv1 = dict(pairs1)
+        self.assertEqual(kv1["di"], "synth-uuid-99")
+        self.assertEqual(kv1["pn"], "com.example.synth")
+        self.assertEqual(kv1["st"], "2")
+        self.assertEqual(kv1["t"], "1700000000001")
+        self.assertEqual(kv1["tz"], "Asia/Shanghai")
+        self.assertEqual(kv1["gp"], "")
+        self.assertNotIn("rvc", kv1)
+        self.assertNotIn("pvc", kv1)
+        self.assertIn("t=1700000000002", hdr2)
+        self.assertNotIn("1111111111111", hdr1)
+
+    def test_custom_key_order_and_android_format(self):
+        cfg = {
+            "key_order": ["br", "di", "t", "tz"],
+            "br": "SynthAndroid",
+            "tz": "UTC",
+        }
+        profile = load_client_profile(
+            device_id="dev-order-1",
+            scheme="android",
+            environ={constants.CLIENT_INFO_ENV: json.dumps(cfg)},
+        )
+        out = ClientInfoBuilder(profile, clock=lambda: 12345).build()
+        self.assertEqual(out, "br=SynthAndroid;di=dev-order-1;t=12345;tz=UTC")
+
+        android_cfg = {
+            "format": "android",
+            "br": "SynthDroid",
+            "pn": "com.example.android",
+            "ve": "5.22.0",
+        }
+        ap = load_client_profile(
+            device_id="dev-a1",
+            scheme="android",
+            environ={constants.CLIENT_INFO_ENV: json.dumps(android_cfg)},
+        )
+        a_out = ClientInfoBuilder(ap, clock=lambda: 999).build()
+        self.assertTrue(a_out.startswith("di=dev-a1;ve=5.22.0;br=SynthDroid;"))
+        self.assertIn(";pn=com.example.android;", a_out)
+        self.assertIn(";rvc=;pvc=;nt=WIFI;t=999;gp=", a_out)
+
+    def test_cli_client_uses_client_info_and_does_not_put_app_id_in_pn(self):
+        env = {
+            "XPENG_APP_ID": "synth_appid",
+            "XPENG_APP_SECRET": "SYNTH-SECRET-KEY",
+            "XPENG_ACCESS_TOKEN": "synth-token-abcdef",
+            "XPENG_REFRESH_TOKEN": "synth-refresh-abcdef",
+            "XPENG_DEVICE_ID": "synth-dev-42",
+        }
+        args = cli.build_parser().parse_args(["check"])
+        with mock.patch.dict(os.environ, env, clear=True):
+            client = cli._client(args)
+            self.assertEqual(client.device.profile.package_name, "")
+
+        env_with_profile = dict(
+            env,
+            XPENG_CLIENT_INFO_JSON=json.dumps({
+                "br": "SynthBrand",
+                "pn": "com.example.mobile",
+                "ve": "5.23.0",
+                "tz": "Asia/Shanghai",
+            }),
+        )
+        with mock.patch.dict(os.environ, env_with_profile, clear=True):
+            client = cli._client(args)
+            self.assertEqual(client.device.profile.key_format, "ios")
+            self.assertEqual(client.device.profile.package_name, "com.example.mobile")
+
+    def test_check_and_dry_run_redact_masks_identifiers(self):
+        env = {
+            "XPENG_APP_ID": "synth_appid",
+            "XPENG_APP_SECRET": "SYNTH-SECRET-KEY",
+            "XPENG_ACCESS_TOKEN": "synth-token-abcdef",
+            "XPENG_REFRESH_TOKEN": "synth-refresh-abcdef",
+            "XPENG_UID": "9988776655",
+            "XPENG_VIN": "SYNTHVIN000012345",
+            "XPENG_DEVICE_ID": "SYNTH-DEVICE-UUID-9999",
+            "XPENG_CLIENT_INFO_JSON": json.dumps({
+                "br": "SynthBrand",
+                "gp": "31.23,121.47",
+                "pn": "com.example.mobile",
+                "ve": "5.23.0",
+                "tz": "Asia/Shanghai",
+            }),
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = cli.main(["check", "--redact", "--json"])
+            self.assertEqual(rc, 0)
+            raw_check = out.getvalue()
+            payload = json.loads(raw_check)
+            self.assertIs(payload["redacted"], True)
+            self.assertEqual(payload["uid"], {"present": True, "len": len("9988776655")})
+            self.assertEqual(payload["vin"], {"present": True, "len": len("SYNTHVIN000012345")})
+            self.assertEqual(
+                payload["device_id"],
+                {"present": True, "len": len("SYNTH-DEVICE-UUID-9999")},
+            )
+            for secret in ("9988776655", "SYNTHVIN000012345", "SYNTH-DEVICE-UUID-9999", "31.23,121.47"):
+                self.assertNotIn(secret, raw_check)
+
+            out_dr = io.StringIO()
+            with redirect_stdout(out_dr):
+                rc_dr = cli.main(["dry-run", "--redact"])
+            self.assertEqual(rc_dr, 0)
+            raw_dr = out_dr.getvalue()
+            dr_payload = json.loads(raw_dr)
+            self.assertIs(dr_payload["redacted"], True)
+            self.assertIn("di=<redacted:len=", dr_payload["headers"]["XP-Client"])
+            self.assertIn("gp=<redacted:len=", dr_payload["headers"]["XP-Client"])
+            for secret in ("9988776655", "SYNTH-DEVICE-UUID-9999", "31.23,121.47"):
+                self.assertNotIn(secret, raw_dr)
+
+    def test_doctor_network_probe_uses_client_info_env(self):
+        seen = {}
+
+        class _CaptureClient:
+            def __init__(self, creds, device=None, **kwargs):
+                seen["device"] = device
+                seen["kwargs"] = kwargs
+                self.base_url = "https://example.invalid"
+
+            def build_headers(self, method, url, body, extra=None):
+                return {"XP-Signature": "stub"}
+
+            def _send_with_retries(self, method, url, body, header_factory):
+                header_factory()
+                return Response(code=0, msg="ok", data={"list": []}, status=200)
+
+        env = {
+            "XPENG_PLATFORM": "ios",
+            "XPENG_APP_ID": "synth_appid",
+            "XPENG_APP_SECRET": "SYNTH-SECRET-KEY",
+            "XPENG_ACCESS_TOKEN": "synth-token-abcdef",
+            "XPENG_REFRESH_TOKEN": "synth-refresh-abcdef",
+            "XPENG_DEVICE_ID": "synth-dev-doc",
+            "XPENG_CLIENT_INFO_JSON": json.dumps({
+                "br": "SynthBrand",
+                "pn": "com.example.doc",
+                "ve": "5.23.0",
+                "tz": "Asia/Shanghai",
+            }),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.object(doctor, "ApiClient", _CaptureClient):
+                report = doctor.run_doctor(
+                    Path(td) / "missing.db",
+                    environ=env,
+                    probe_network=True,
+                )
+        self.assertEqual(seen["device"].key_format, "ios")
+        self.assertEqual(seen["device"].package_name, "com.example.doc")
+        self.assertEqual(seen["kwargs"]["scheme"], "ios")
+        self.assertEqual(seen["kwargs"]["client_type"], 2)
+        probe_line = [c for c in report["checks"] if c["name"] == "network_probe"][0]
+        self.assertEqual(probe_line["status"], "ok")
+
+    def test_doctor_redact_masks_vin_in_vehicles_and_check_details(self):
+        from xpengmate.models import Vehicle
+        from xpengmate.storage import Database
+
+        synth_vin = "SYNTHVIN000099999"
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "doc_redact.db"
+            with Database(db_path) as db:
+                db.upsert_vehicle(Vehicle(vin=synth_vin, vehicle_type_name="G6"))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = cli.main(["--db", str(db_path), "doctor", "--redact", "--json"])
+            self.assertIn(rc, (0, 1))
+            raw = out.getvalue()
+            payload = json.loads(raw)
+            self.assertIs(payload["redacted"], True)
+            self.assertNotIn(synth_vin, raw)
+            self.assertEqual(payload["vehicles"][0]["vin"], "SYNT***9999")
 
 
 if __name__ == "__main__":

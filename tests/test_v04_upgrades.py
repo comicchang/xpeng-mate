@@ -362,6 +362,18 @@ class TestExtractAndDevicePrepScripts(unittest.TestCase):
             self.assertEqual(len(records), 1)
             self.assertIn("XmartV1LocalKey0", view)
 
+            # Standard MMKV v3 page-padded file: actual_size includes the 4-byte
+            # item-size holder at [4:8], followed by non-zero stale bytes past
+            # 4 + actual_size (must not overrun by 4 bytes).
+            p_v3 = Path(td) / "tee_v3"
+            actual_size = 4 + len(rec)
+            stale_tail = b"\xff\xff\xff\xff" + b"\x00" * 128
+            buf_v3 = struct.pack("<II", actual_size, 0x12345678) + rec + stale_tail
+            p_v3.write_bytes(buf_v3)
+            view_v3, records_v3, _ = tee.load_fields(str(p_v3))
+            self.assertEqual(len(records_v3), 1)
+            self.assertIn("XmartV1LocalKey0", view_v3)
+
     def test_parse_ios_creds_aes_ecb_and_no_hardcoded_key(self):
         ios = _load_script("scripts/extract/parse_ios_creds.py", "test_parse_ios_mod")
         with tempfile.TemporaryDirectory() as td:

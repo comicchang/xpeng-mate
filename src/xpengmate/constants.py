@@ -35,6 +35,13 @@ CA_BUNDLE_ENV = "XPENG_CA_BUNDLE"
 #: gateway headers (merged after HMAC signing; never bundled in repo).
 EXTRA_HEADERS_ENV = "XPENG_EXTRA_HEADERS_JSON"
 
+#: Environment variable supplying an optional JSON object of operator-provided
+#: ``XP-Client`` device fingerprint fields (and optional ``format`` /
+#: ``key_order``). When unset or ``{}``, :class:`~xpengmate.clientinfo.DeviceProfile`
+#: keeps its honest host-detected defaults; no real device identity is bundled
+#: in this repository.
+CLIENT_INFO_ENV = "XPENG_CLIENT_INFO_JSON"
+
 #: Environment variable supplying the iOS App Group plist AES key string.
 APPGROUP_KEY_ENV = "XPENG_APPGROUP_KEY"
 

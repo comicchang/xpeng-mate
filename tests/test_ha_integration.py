@@ -204,10 +204,13 @@ class TestOfflineSetup:
         entry_a = make_entry(tmp_path / "a", transport="offline")
         entry_b = make_entry(tmp_path / "b", transport="offline")
         entry_a.add_to_hass(hass)
-        entry_b.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry_a.entry_id)
+        await hass.async_block_till_done()
+        entry_b.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry_b.entry_id)
         await hass.async_block_till_done()
+        assert entry_a.state is ConfigEntryState.LOADED
+        assert entry_b.state is ConfigEntryState.LOADED
 
         assert await hass.config_entries.async_unload(entry_b.entry_id)
         await hass.async_block_till_done()

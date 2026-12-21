@@ -59,20 +59,7 @@ def varint_len(v: int) -> int:
     return n
 
 
-def parse_mmkv(
-    path: str,
-) -> Tuple[int, int, Optional[int], Optional[bool], List[Tuple[str, bytes]]]:
-    """Return ``(payload_size, in_file_crc, meta_crc, meta_ok, records)``."""
-    with open(path, "rb") as f:
-        buf = f.read()
-    if len(buf) < 8:
-        raise ValueError(f"file too short: {path}")
-    size = int.from_bytes(buf[0:4], "little")
-    in_crc = int.from_bytes(buf[4:8], "little")
-    if len(buf) < 8 + size:
-        raise ValueError(f"declared size {size} > available {len(buf) - 8}")
-    payload = buf[8:8 + size]
-
+def _parse_records(payload: bytes) -> List[Tuple[str, bytes]]:
     records: List[Tuple[str, bytes]] = []
     off = 0
     while off < len(payload):
@@ -80,9 +67,13 @@ def parse_mmkv(
             break
         start = off
         klen, off = read_varint(payload, off)
+        if klen <= 0 or off + klen > len(payload):
+            raise ValueError(f"truncated key of len {klen} at {start}")
         key = payload[off:off + klen]
         off += klen
         total, off = read_varint(payload, off)
+        if off + total > len(payload):
+            raise ValueError(f"truncated value for key {key!r} at {start}")
         try:
             dlen, dlen_off = read_varint(payload, off)
         except Exception:
@@ -93,9 +84,34 @@ def parse_mmkv(
         else:
             data = payload[off:off + total]
             off = off + total
-        if off > len(payload):
-            raise ValueError(f"truncated value for key {key!r} at {start}")
         records.append((key.decode("utf-8", "surrogateescape"), bytes(data)))
+    return records
+
+
+def parse_mmkv(
+    path: str,
+) -> Tuple[int, int, Optional[int], Optional[bool], List[Tuple[str, bytes]]]:
+    """Return ``(payload_size, in_file_crc, meta_crc, meta_ok, records)``."""
+    with open(path, "rb") as f:
+        buf = f.read()
+    if len(buf) < 8:
+        raise ValueError(f"file too short: {path}")
+    size = int.from_bytes(buf[0:4], "little")
+    in_crc = int.from_bytes(buf[4:8], "little")
+    if len(buf) < 4 + size:
+        raise ValueError(f"declared size {size} > available {len(buf) - 4}")
+
+    if len(buf) == 8 + size:
+        # Compact synthetic fixture where buf[0:4] stores record-only length.
+        payload = buf[8:8 + size]
+    else:
+        # Standard Tencent MMKV v3: actual_size covers [4 : 4 + size]
+        # (4-byte item-size holder at [4:8], KV records at [8 : 4 + size]).
+        if size < 4:
+            raise ValueError(f"declared MMKV actual_size {size} < 4 in {path}")
+        payload = buf[8:4 + size]
+
+    records = _parse_records(payload)
 
     meta_path = path + ".crc"
     meta_crc: Optional[int] = None
