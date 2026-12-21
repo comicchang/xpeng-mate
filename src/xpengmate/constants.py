@@ -19,6 +19,22 @@ from .errors import ConfigurationError
 #: Production API origin the public app talks to (public hostname only).
 PRODUCTION_BASE = "https://apigw.dm.xiaopeng.com"
 
+#: Secondary public origin for ``/biz/*`` widget & vehicle-inventory endpoints
+#: (confirmed separately from ``apigw.dm.xiaopeng.com``).
+WIDGET_BASE = "https://apps.xiaopeng.com"
+
+#: Environment variable supplying an optional base URL override for ``/biz/*``
+#: endpoints (e.g. ``https://apps.xiaopeng.com``).
+WIDGET_BASE_ENV = "XPENG_WIDGET_BASE_URL"
+
+#: Environment variable supplying an optional extra PEM CA bundle path for
+#: servers using a private intermediate CA (TLS verification stays enabled).
+CA_BUNDLE_ENV = "XPENG_CA_BUNDLE"
+
+#: Environment variable supplying optional JSON object of post-signature
+#: gateway headers (merged after HMAC signing; never bundled in repo).
+EXTRA_HEADERS_ENV = "XPENG_EXTRA_HEADERS_JSON"
+
 #: Environment variable supplying the iOS App Group plist AES key string.
 APPGROUP_KEY_ENV = "XPENG_APPGROUP_KEY"
 

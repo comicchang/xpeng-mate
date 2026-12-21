@@ -57,6 +57,10 @@ class Endpoint:
     #: marker reads as a recovered fact, which is the one thing this package
     #: refuses to print.
     method_inferred: bool = False
+    #: Host family hint: ``"gateway"`` (default, ``apigw.dm.xiaopeng.com``) or
+    #: ``"widget"`` (``/biz/*`` routes served by ``apps.xiaopeng.com`` when
+    #: ``widget_base_url`` is configured on ``ApiClient``).
+    host_family: str = "gateway"
 
     def url(self, base: str = PRODUCTION_BASE) -> str:
         return base.rstrip("/") + self.path
@@ -67,11 +71,13 @@ class Endpoint:
 VEHICLES = Endpoint(
     "my_vehicles", "POST", "/biz/v5/vehicle/v2/myVehicles", style="body",
     summary="Account's vehicle list; supplies vin, vehicleTypeCode, totalMileage",
+    host_family="widget",
 )
 
 VEHICLE_CAPABILITIES = Endpoint(
     "vehicle_capabilities", "POST", "/biz/v5/vehicle/remoteCapabilities",
     style="body", summary="Per-vehicle feature capability flags",
+    host_family="widget",
 )
 
 # --- live snapshot ----------------------------------------------------------
@@ -84,6 +90,7 @@ WIDGET_VEHICLE_STATE = Endpoint(
     "widget_vehicle_state", "POST", "/biz/v5/widget/vehicle/state",
     style="body",
     summary="Live snapshot: total_mileage, battery_soc, charge port, doors",
+    host_family="widget",
 )
 
 # --- trips ------------------------------------------------------------------

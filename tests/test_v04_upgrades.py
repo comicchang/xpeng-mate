@@ -382,10 +382,15 @@ class TestExtractAndDevicePrepScripts(unittest.TestCase):
             r_full = ios.parse_plist(plist_path, appgroup_key=synth_key, full=True)
             self.assertEqual(r_full["entries"][0]["value"], "synthetic-token-abcdef")
 
-    def test_device_pull_manifest_dry_run(self):
-        pull = _load_script("scripts/extract/device_pull_manifest.py", "test_pull_mod")
-        self.assertEqual(pull.main(["--platform", "android", "--dry-run", "--json"]), 0)
-        self.assertEqual(pull.main(["--platform", "ios", "--dry-run", "--json"]), 0)
+    def test_no_device_pull_script_and_agent_prompt_documented(self):
+        repo = Path(__file__).resolve().parents[1]
+        self.assertFalse((repo / "scripts" / "extract" / "device_pull_manifest.py").exists())
+        guide = (repo / "docs" / "research" / "credential-storage-and-pipeline.md").read_text(encoding="utf-8")
+        self.assertIn("credentials.json", guide)
+        self.assertIn("xpengmate --credentials", guide)
+        readme = (repo / "README.md").read_text(encoding="utf-8")
+        self.assertIn("AI Agent", readme)
+        self.assertNotIn("device_pull_manifest", readme)
 
     def test_device_window_prep_init_and_redline_check(self):
         prep = _load_script("scripts/device_window_prep.py", "test_prep_mod")

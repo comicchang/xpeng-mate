@@ -35,7 +35,8 @@ import ssl
 import time
 import urllib.parse
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from pathlib import Path
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
 from . import __version__
 from .authz import build_authorization
@@ -291,6 +292,15 @@ class Backoff:
 class ApiClient:
     """Signs, sends and decodes requests against the XPeng owner API."""
 
+    _PROTECTED_POST_SIGN_HEADERS = frozenset({
+        "authorization",
+        "xp-authorization",
+        "xp-signature",
+        "xp-ex-signature",
+        "xp-nonce",
+        "xp-client",
+    })
+
     def __init__(self,
                  credentials: Credentials,
                  device: Optional[DeviceProfile] = None,
@@ -302,11 +312,28 @@ class ApiClient:
                  sleeper: Optional[Callable[[float], None]] = None,
                  rng: Optional[Callable[[int], bytes]] = None,
                  clock: Optional[Callable[[], int]] = None,
-                 user_agent: str = DEFAULT_USER_AGENT):
+                 user_agent: str = DEFAULT_USER_AGENT,
+                 widget_base_url: Optional[str] = None,
+                 ca_bundle: Optional[Union[str, Path]] = None,
+                 post_sign_headers: Optional[Mapping[str, str]] = None):
         self.credentials = credentials
         self.scheme = scheme
         self.client_type = client_type
         self.base_url = base_url.rstrip("/")
+        self.widget_base_url = (
+            widget_base_url.strip().rstrip("/")
+            if isinstance(widget_base_url, str) and widget_base_url.strip()
+            else None
+        )
+        self.ca_bundle = Path(ca_bundle) if ca_bundle else None
+        self._ssl_context: Optional[ssl.SSLContext] = (
+            self._build_ssl_context(self.ca_bundle) if self.ca_bundle else None
+        )
+        self.post_sign_headers: Dict[str, str] = (
+            {str(k): str(v) for k, v in post_sign_headers.items()}
+            if post_sign_headers
+            else {}
+        )
         self.timeout = timeout
         self.max_attempts = max(1, max_attempts)
         self._sleep = sleeper or time.sleep
@@ -319,6 +346,27 @@ class ApiClient:
         self.backoff = Backoff()
         self._signer_cache: Dict[str, Signer] = {}
         self._last_request: Optional[Dict[str, Any]] = None
+
+    @staticmethod
+    def _build_ssl_context(ca_bundle: Path) -> ssl.SSLContext:
+        if not ca_bundle.is_file():
+            raise ConfigurationError(f"CA bundle file not found: {ca_bundle}")
+        ctx = ssl.create_default_context()
+        try:
+            ctx.load_verify_locations(cafile=str(ca_bundle))
+        except (OSError, ssl.SSLError) as exc:
+            raise ConfigurationError(
+                f"invalid CA bundle {ca_bundle}: {exc}"
+            ) from exc
+        return ctx
+
+    def _base_for(self, endpoint: Endpoint) -> str:
+        if (
+            self.widget_base_url
+            and getattr(endpoint, "host_family", "gateway") == "widget"
+        ):
+            return self.widget_base_url
+        return self.base_url
 
     # -- signing ------------------------------------------------------------
 
@@ -412,6 +460,11 @@ class ApiClient:
         if creds.access_token:
             out["Authorization"] = f"Bearer {creds.access_token}"
         out["User-Agent"] = self.user_agent
+        if self.post_sign_headers:
+            for k, v in self.post_sign_headers.items():
+                if k.lower() in self._PROTECTED_POST_SIGN_HEADERS:
+                    continue
+                out[k] = v
         return out
 
     # -- request ------------------------------------------------------------
@@ -430,7 +483,7 @@ class ApiClient:
         canonical string and invalidates the signature.
         """
         self.credentials.require_signing_material()
-        url = endpoint.url(self.base_url)
+        url = endpoint.url(self._base_for(endpoint))
         body_bytes = dumps(body) if endpoint.style == "body" else None
 
         if endpoint.style == "query" and query:
@@ -503,7 +556,7 @@ class ApiClient:
                    headers: Mapping[str, str]) -> Response:
         # Verification is left at the default: this client talks to a vehicle
         # owner's own account and must not be able to silently downgrade.
-        context = ssl.create_default_context()
+        context = self._ssl_context or ssl.create_default_context()
 
         self._last_request = {
             "method": method, "url": url,

@@ -20,7 +20,7 @@
   - `PahoMqttSubscriber` 接入 `mqtt_reconnect` 指数退避状态追踪（`next_backoff_delay` / `record_disconnect` / `record_connect_success`）。
   - 新增 `xpengmate sync-pg`（共享 `src/xpengmate/pg_sync.py`）、`xpengmate geofence {list,add,remove}`（支持 GCJ-02→WGS84 自动转换与 `0600` 落盘）与 `xpengmate login` 协议指引子命令。
 - **Grafana 胎压面板与 HACS/hassfest CI（10/10 全绿）**：`grafana/dashboards/states.json` 新增四轮胎压最新值与多曲线趋势面板；新增 `.github/workflows/hacs.yml` 与仓内品牌图标 `custom_components/xpeng_mate/brand/icon.png`。
-- **移动端协议脱敏研究文档与设备窗口准备脚本**：新增 `docs/research/`（签名与信封规格、本地凭据存储与导入管线、端点与错误码表、从自有 APK/IPA 提取指南）、`scripts/extract/`（`parse_mmkv.py` / `extract_tee_mmkv.py` / `parse_ios_creds.py` / `device_pull_manifest.py`）及 `scripts/device_window_prep.py`（`0700`/`0600` 暂存初始化、`ControlGate` 安全预检与红线复扫）。
+- **移动端协议脱敏研究文档与设备窗口准备脚本**：新增 `docs/research/`（签名与信封规格、本地凭据存储与导入管线含 BYO-Agent 零明文提示词、端点与错误码表、从自有 APK/IPA 提取指南）、`scripts/extract/` 纯本地文件解析脚本（`parse_mmkv.py` / `extract_tee_mmkv.py` / `parse_ios_creds.py`）及 `scripts/device_window_prep.py`（`0700`/`0600` 暂存初始化、`ControlGate` 安全预检与红线复扫）。
 
 ## [0.3.0] - 2026-12-13
 

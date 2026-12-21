@@ -136,7 +136,15 @@ xpengmate --version
 
 #### Extract Static Config & Credentials, Then Run
 
-> This repository **never distributes** vendor signing/decryption keys or user tokens — it provides **methods and scripts only**. Extract static parameters from **your own** `.apk` / `.ipa` and your own device backup locally:
+> This repository **never distributes** vendor signing/decryption keys, user tokens, or `adb`/`root`/jailbreak device-pulling scripts — it ships **pure local file parsers and input contracts only**. Prepare files from **your own** device or unencrypted Finder/iTunes backup yourself, or hand the prompt below to your own local AI coding agent so it **only generates a local extraction script** and writes `0600` credentials without printing secrets into context:
+>
+> ```text
+> Help me prepare local XPengMate credentials for my own vehicle and account:
+> 1. Never print raw tokens, refresh_token, app_secret, appgroup_key, TEE keys, VIN, or UID to stdout or conversation context.
+> 2. Only generate a local helper script in a 0700 directory outside this Git repo to convert my own local backup/exported files into a 0600 ~/.config/xpengmate/credentials.json (or seal via `xpengmate import-vault`) with fields: access_token, refresh_token, uid, vin, device_id, app_id, app_secret, tee_id, tee_keys.
+> 3. Prefer unencrypted iOS Finder/iTunes backup (`xpengmate import-backup <backup-dir> --staging <0700-dir>`) or the local file parsers in `scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py`.
+> 4. Verify offline with `xpengmate --credentials ~/.config/xpengmate/credentials.json check`.
+> ```
 
 ```bash
 # Step 0: Inspect your own APK/IPA/DEX and emit a local 0600 template (never commit)
@@ -241,6 +249,12 @@ make test-ha     # Real Home Assistant harness integration tests
 ```
 
 ---
+
+## Clean-Room Implementation & Security Compliance
+
+- **Independent Clean-Room Interoperability Implementation**: All Python modules, Home Assistant integration code, and Grafana dashboards in this repository are **written independently from scratch** against documented protocol specifications. The repository contains **zero** vendor source code, decompiled snippets, proprietary binaries, certificates, or signing/decryption keys, and copies or links no code from TeslaMate (AGPL-3.0) or other third-party clients (see [NOTICE](NOTICE)).
+- **Zero-Key & Zero-Bypass Policy**: This repository distributes no `app_secret`, decryption keys, user credentials, or `adb`/`root`/jailbreak device-pulling scripts, and includes zero DRM circumvention, unpacking, CAPTCHA/slider bypass, anti-fraud bypass, or head-unit exploit code. TLS certificate verification is always enforced and vehicle control remains fail-closed by default (`ControlGate`).
+- **Local-First Privacy**: All telemetry stays on your own machine with zero cloud relay or third-party account hosting. Docker ports bind `127.0.0.1` by default, Vault/config files enforce `0600` permissions, and `python3 scripts/redline_scan.py` gates every PR for zero leaked credentials or PII.
 
 ## Acknowledgments
 

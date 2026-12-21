@@ -27,7 +27,7 @@ xpeng-mate 是面向小鹏（XPeng）车辆的遥测采集库与命令行工具�
 | 未加密 iOS 备份凭据提取（`import-backup`） | 已实现 | 免越狱，解析 `Manifest.db` 导出 App Group plist 与 `tee_store/` |
 | iOS 设备文件凭据提取（App Group plist） | 已实现 | 面向越狱设备；需要 `[crypto]` 后端 |
 | 手动提供凭据（JSON / `.env`）与加密 Vault | 已实现 | 跨平台可用；Vault 使用 AES-256-GCM + 外部主密钥 |
-| Android 设备文件凭据提取 | 工具就绪 / 自动源占位 | 提供 `scripts/extract/{parse_mmkv,extract_tee_mmkv,device_pull_manifest}.py` 离线工具；内置 `auth/android.py` 占位（退出码 2） |
+| Android / 本地设备文件凭据提取 | 本地格式解析器就绪 / 自动源占位 | 仅提供针对本地已有文件的离线解析工具 `scripts/extract/{parse_mmkv,extract_tee_mmkv}.py`（不提供设备拉取脚本，用户可自行提取或借 AI Agent 提示词生成本地脚本）；内置 `auth/android.py` 占位（退出码 2） |
 | 令牌自动刷新（`TokenRefresher` / `daemon --auto-refresh`） | 库级已实现 | 支持 `/sso/app/v3/token/refresh` 轮换与瞬时故障保活，缺注入传输时 fail-closed |
 | 交互式登录（`LoginFlow` / `xpengmate login`） | 状态机与指引已实现 | 三步短信 + 滑块状态机；非交互 CLI 不自动过滑块 |
 | 请求签名（两趟 HMAC-SHA256） | 已实现 | 标准库即可 |

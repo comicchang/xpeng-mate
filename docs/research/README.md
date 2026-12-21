@@ -29,6 +29,8 @@ plus offline workflows for extracting **your own** session artifacts into
 ## Companion Offline Extraction Scripts
 
 See [`scripts/extract/README.md`](../../scripts/extract/README.md) for pure-stdlib,
-redacted-by-default scripts (`parse_mmkv.py`, `extract_tee_mmkv.py`,
-`parse_ios_creds.py`, `device_pull_manifest.py`) that operate strictly on files
-from devices or backups you own.
+redacted-by-default local file parsers (`extract_from_package.py`, `parse_mmkv.py`,
+`extract_tee_mmkv.py`, `parse_ios_creds.py`) that operate strictly on local files
+or backups you already own (no device-pulling scripts are bundled; see
+[`credential-storage-and-pipeline.md`](credential-storage-and-pipeline.md) for a
+copy-paste AI Agent setup prompt).

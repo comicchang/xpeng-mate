@@ -30,6 +30,7 @@ from ..credentials import (
 )
 from ..crypto import try_appgroup_decrypt
 from ..errors import ConfigurationError, DecryptionError
+from ..models import VehicleState
 
 #: A plain device UUID as stored under ``kKeyChainServiceNameDevice``.
 _UUID_BYTES = re.compile(rb"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-"
@@ -154,3 +155,100 @@ def load_appgroup_credentials(
     # Device id is resolved before the TEE blob is unwrapped, whatever order
     # the entries came in; see credentials.apply_entries.
     return apply_entries(Credentials(source=str(path)), entries, str(path))
+
+
+#: App Group plist keys observed to hold the widget's cached vehicle snapshots.
+_WIDGET_CACHE_KEYS = (
+    "WidgetCarStateData",
+    "kXPAppGroupCookiesKeyWidgetCarStateData",
+)
+
+
+def _state_from_widget_cache_entry(payload: Mapping[str, object]) -> VehicleState:
+    """Convert one ``WidgetCarStateData`` per-VIN dict into a :class:`VehicleState`."""
+    state = VehicleState.from_payload(dict(payload))
+    # Some widget cache builds store camelCase or snake_case aliases outside
+    # the live-endpoint vocabulary; fill only missing fields without inventing.
+    if state.battery_soc is None:
+        raw_soc = payload.get("battery_soc", payload.get("batterySoc", payload.get("soc")))
+        if isinstance(raw_soc, (int, float)) and not isinstance(raw_soc, bool):
+            state.battery_soc = float(raw_soc)
+    if state.total_mileage is None:
+        raw_odo = payload.get("total_mileage", payload.get("totalMileage", payload.get("mileage")))
+        if isinstance(raw_odo, (int, float)) and not isinstance(raw_odo, bool):
+            state.total_mileage = float(raw_odo)
+    if state.available_distance is None:
+        raw_rng = payload.get("available_distance", payload.get("availableDistance", payload.get("remainRange")))
+        if isinstance(raw_rng, (int, float)) and not isinstance(raw_rng, bool):
+            state.available_distance = float(raw_rng)
+    return state
+
+
+def load_widget_cache(
+    path: Union[str, Path],
+    *,
+    appgroup_key: Optional[str] = None,
+    environ: Optional[Mapping[str, str]] = None,
+) -> Dict[str, VehicleState]:
+    """Read offline ``WidgetCarStateData`` snapshots from an iOS App Group plist.
+
+    Returns a ``{vin: VehicleState}`` mapping (empty dict when the cache key is
+    absent). Makes zero network requests; decrypts encrypted plist entries via
+    ``appgroup_key`` / ``XPENG_APPGROUP_KEY`` when needed.
+    """
+    p = Path(path)
+    if not p.exists():
+        raise ConfigurationError(f"widget cache file not found: {p}")
+    raw = p.read_bytes()
+    try:
+        parsed = plistlib.loads(raw)
+    except Exception:
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except Exception as exc:
+            raise DecryptionError(f"{p} is neither a valid plist nor JSON") from exc
+    if not isinstance(parsed, dict):
+        raise DecryptionError(f"{p} does not contain a dictionary")
+
+    blob: object = None
+    for key in _WIDGET_CACHE_KEYS:
+        if key in parsed:
+            blob = parsed[key]
+            break
+    if blob is None:
+        return {}
+    if isinstance(blob, dict) and "value" in blob and len(blob) <= 2:
+        blob = blob["value"]
+
+    decoded: object = blob
+    if isinstance(blob, (bytes, bytearray)):
+        raw_bytes = bytes(blob)
+        try:
+            decoded = json.loads(raw_bytes.decode("utf-8"))
+        except Exception:
+            resolved_key = resolve_appgroup_key(appgroup_key, environ)
+            candidates = try_appgroup_decrypt(resolved_key, raw_bytes)
+            decoded = None
+            for cand in candidates:
+                try:
+                    decoded = json.loads(cand.decode("utf-8"))
+                    break
+                except Exception:
+                    continue
+            if decoded is None:
+                raise DecryptionError(
+                    "could not decrypt WidgetCarStateData with the supplied App Group key"
+                )
+    elif isinstance(blob, str):
+        try:
+            decoded = json.loads(blob)
+        except ValueError as exc:
+            raise DecryptionError("WidgetCarStateData is not valid JSON") from exc
+
+    if not isinstance(decoded, dict):
+        return {}
+    out: Dict[str, VehicleState] = {}
+    for vin, entry in decoded.items():
+        if isinstance(vin, str) and vin.strip() and isinstance(entry, dict):
+            out[vin.strip()] = _state_from_widget_cache_entry(entry)
+    return out

@@ -12,8 +12,8 @@ is included in standard local Finder / iTunes / `idevicebackup2` backups.
 ```text
 iPhone (logged into official app)
   └─► Unencrypted local backup (Finder / idevicebackup2)
-        └─► xpengmate import-backup <backup-dir> --out ~/.config/xpengmate/credentials.json
-              └─► (optional) xpengmate vault seal --in ~/.config/xpengmate/credentials.json
+        └─► xpengmate import-backup <backup-dir> --staging ./xpengmate-extracted
+              └─► (optional) xpengmate --credentials ./xpengmate-extracted/credentials.json import-vault --profile default
 ```
 
 ### What `group.xiaopeng.cookie.plist` Contains
@@ -36,34 +36,45 @@ with `--appgroup-key "$XPENG_APPGROUP_KEY"` (redacted by default).
 > **Tip**: Delete or encrypt the temporary Finder backup after sealing your
 > credentials into `xpengmate vault`.
 
-## 2. Alternative Path: Android Local App Storage (Rooted Device You Own)
+## 2. Other Local Device Exports (User-Prepared Files + BYO-Agent Prompt)
 
-On Android (`com.xiaopeng.mycarinfo`), local state is split across three
-storage layers under `/data/data/com.xiaopeng.mycarinfo/`:
+`xpeng-mate` is strictly a **local file consumer**: this repository does **not** ship automated `adb`/`root` or `ssh`/jailbreak pulling scripts. Prepare files from your own device using whatever method fits your OS and device setup, then pass those local files into the pure-format parsers (`scripts/extract/parse_mmkv.py`, `scripts/extract/extract_tee_mmkv.py`, `scripts/extract/parse_ios_creds.py`) or straight into a `0600` `credentials.json` / `.env` / Vault.
 
-| Layer | Path | Format | Notes |
-|---|---|---|---|
-| SharedPreferences | `shared_prefs/*.xml` | Plaintext XML | Non-secret preferences & metadata |
-| Business MMKV stores | `files/mmkv/*` + `*.crc` | Tencent MMKV (protobuf varint KV) | Some instances are plaintext; encrypted instances use AES-128-CFB with an instance crypt key |
-| Security MMKV (`tee`) | `files/mmkv/tee` | Append-only MMKV v3 | Holds local key pool (`XmartV1LocalKey0..9`), `tee_id`, and AndroidKeyStore-wrapped blobs (hardware KeyStore RSA keys cannot be exported offline) |
+Typical local file formats if you inspect your own device export:
 
-### Read-Only Extraction Workflow
+| Layer | Format | Pure-File Inspector in `scripts/extract/` |
+|---|---|---|
+| Plaintext XML preferences | Standard XML (`shared_prefs`) | Any local XML/text tool |
+| Business MMKV stores | Tencent MMKV (`*.crc` + varint KV; optional `--crypt-key <hex>`) | `parse_mmkv.py <local-mmkv-dir>` |
+| Security MMKV (`tee`) | Append-only MMKV v3 KV log | `extract_tee_mmkv.py --path <local-tee-file>` |
+| Standalone iOS App Group `.plist` | Apple plist (optional `--appgroup-key "$XPENG_APPGROUP_KEY"`) | `parse_ios_creds.py <local-plist>` |
 
-1. Preview the exact read-only `adb` pull commands (dry-run by default):
-   ```bash
-   python3 scripts/extract/device_pull_manifest.py --platform android --dry-run
-   ```
-2. Run locally into a `0700` directory outside the Git repository, then inspect
-   MMKV files with redacted output:
-   ```bash
-   python3 scripts/extract/parse_mmkv.py /path/to/mmkv_dir
-   # For an encrypted MMKV instance, pass the key hex you obtained from your own app build:
-   python3 scripts/extract/parse_mmkv.py /path/to/mmkv_instance --crypt-key "$MY_MMKV_KEY_HEX"
-   ```
-3. Inspect the `tee` container's key-pool generations and SHA-256 fingerprints:
-   ```bash
-   python3 scripts/extract/extract_tee_mmkv.py --path /path/to/mmkv/tee --show-all
-   ```
+### Copy-Paste Prompt for Your Own AI Agent (Generate Local Script, Zero Plaintext Echo)
+
+If you use your own local AI coding agent (Claude Code, Codex, Antigravity, OpenCode, etc.), paste the prompt below so it **only generates a local extraction/import script** tailored to your environment and loads credentials into `0600` files without printing secrets back into the conversation context:
+
+```text
+You are helping me configure my self-hosted XPengMate telemetry collector for my own vehicle and account.
+
+Rules:
+1. Do NOT print, echo, or return any raw token, refresh_token, app_secret, appgroup_key, TEE key, VIN, or UID into stdout or the conversation context.
+2. Only generate a local Python/shell helper script (outside the Git repository, in a 0700 directory) that reads the local backup or device files I provide and writes a 0600 JSON file matching XPengMate's credentials schema:
+   {
+     "access_token": "...",
+     "refresh_token": "...",
+     "uid": "...",
+     "vin": "...",
+     "device_id": "...",
+     "app_id": "...",
+     "app_secret": "...",
+     "tee_id": "...",
+     "tee_keys": {"keys": [{"key": "<base64-16B-key>"}]}
+   }
+3. Prefer the no-jailbreak unencrypted iOS Finder/iTunes backup path (`xpengmate import-backup <backup-dir> --staging <0700-dir>`) when available; otherwise help me convert the local files I already exported from my own device using `scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py`.
+4. After writing `~/.config/xpengmate/credentials.json` (mode 0600) or sealing it with `xpengmate import-vault`, verify offline with:
+   `xpengmate --credentials ~/.config/xpengmate/credentials.json check`
+   and confirm `python3 scripts/redline_scan.py` reports 0 violations inside the repo.
+```
 
 ## 3. Supplying App Constants & Credentials to `xpeng-mate`
 
@@ -71,7 +82,7 @@ storage layers under `/data/data/com.xiaopeng.mycarinfo/`:
 
 - Store tokens, `uid`, `vin`, `device_id`, `secret_keys`, and any user-supplied
   `app_id` / `app_secret` in `~/.config/xpengmate/credentials.json` (`chmod 600`)
-  or an encrypted Vault (`xpengmate vault init` / `xpengmate vault seal`).
+  or an encrypted Vault (`xpengmate import-vault` / `xpengmate vault-status`).
 - Never commit `credentials.json`, `.env`, `*.plist`, `*.mmkv`, or `*.db` files.
 - Before any commit or issue report, run `python3 scripts/redline_scan.py` and
   confirm `0 violations`.

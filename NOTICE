@@ -5,11 +5,12 @@ Copyright (c) 2026 XPengMate contributors
 源码中静态常量的来源，设计灵感来源，以及第三方依赖与商标说明。
 
 
-1. 零密钥与公开域名说明（非用户凭据）
+1. Clean-Room 独立实现、零密钥与公开域名说明（非用户凭据）
 
-本仓库**不分发任何解密密钥、签名密钥或用户凭据**（零 appSecret、零 salt.key、零 App Group/MMKV 解密密钥、零用户 token）。
-- src/xpengmate/constants.py 仅保留生产 API 公开域名（PRODUCTION_BASE）及运行时环境变量名（XPENG_APPGROUP_KEY）。
-- 解密本人设备 App Group plist、MMKV 或计算请求签名所需的全部应用级与用户级参数，均由使用者通过 scripts/extract/ 工具脚本从本人合法持有的 IPA / APK / 设备备份中在本地离线提取，并通过环境变量、本地 0600 配置文件或加密 Vault 注入。
+本仓库为面向车主自有车辆互操作与本地遥测的独立 Clean-Room 实现（全部 Python 源码、Home Assistant 集成与 Grafana 仪表盘均独立编写），不含任何厂商源码、反编译片段、私有二进制、证书或安全/DRM 绕过工具。
+本仓库**不分发任何解密密钥、签名密钥、设备拉取脚本或用户凭据**（零 appSecret、零 salt.key、零 App Group/MMKV 解密密钥、零用户 token）。
+- src/xpengmate/constants.py 仅保留生产 API 公开域名（PRODUCTION_BASE / WIDGET_BASE）及运行时环境变量名（XPENG_APPGROUP_KEY 等）。
+- 解密本人设备本地文件或计算请求签名所需的全部应用级与用户级参数，均由使用者从本人合法持有的本地安装包或设备备份中自行准备，并通过环境变量、本地 0600 配置文件或加密 Vault 注入。
 
 
 2. 设计灵感来源

@@ -39,11 +39,12 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
 from . import __version__, endpoints as E
+from .constants import CA_BUNDLE_ENV, EXTRA_HEADERS_ENV, WIDGET_BASE_ENV
 from .auth import load_credentials, select_choice
 from .clientinfo import DeviceProfile
 from .collectors import Collector
 from .credentials import (Credentials, merge_env, request_missing_fields)
-from .errors import XPengMateError
+from .errors import ConfigurationError, XPengMateError
 from .http import ApiClient, redact_headers
 from .models import UNKNOWN_UNIT, parse_vehicles
 from .mqtt_client import PahoMqttClientAdapter
@@ -117,6 +118,14 @@ def _add_global_options(p: argparse.ArgumentParser,
                    help=f"SQLite path (default: {DEFAULT_DB})")
     p.add_argument("--base-url", default=default(E.PRODUCTION_BASE),
                    help="API base URL")
+    p.add_argument("--widget-base-url",
+                   default=default(os.environ.get(WIDGET_BASE_ENV)),
+                   help="optional base URL for /biz/* widget endpoints "
+                        "(e.g. https://apps.xiaopeng.com)")
+    p.add_argument("--ca-bundle",
+                   default=default(os.environ.get(CA_BUNDLE_ENV)),
+                   help="optional PEM CA bundle path for private intermediate "
+                        "CAs (TLS verification always stays enabled)")
     p.add_argument("--scheme", choices=("ios", "android"),
                    default=default("ios"),
                    help="signing scheme; affects the body-MD5 slot only")
@@ -266,6 +275,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="attempt TokenRefresher token rotation when a pass "
                         "reports an authentication/expiry error and a "
                         "refresh_token is available")
+    d.add_argument("--max-consecutive-errors", type=int, default=3,
+                   help="pause and exit with code 3 after an unrecovered auth "
+                        "failure or N consecutive failing passes to avoid "
+                        "risk-control loops (0 disables, default: 3)")
     d.add_argument("--mqtt-broker", default=None,
                    help="MQTT broker host; publish-only state/discovery "
                         "(requires the mqtt extra and --mqtt-alias)")
@@ -408,6 +421,23 @@ def _load(args) -> Credentials:
     return creds
 
 
+def _load_extra_headers() -> Optional[Dict[str, str]]:
+    raw = (os.environ.get(EXTRA_HEADERS_ENV) or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError as exc:
+        raise ConfigurationError(
+            f"{EXTRA_HEADERS_ENV} is not valid JSON: {exc}"
+        ) from None
+    if not isinstance(parsed, dict):
+        raise ConfigurationError(
+            f"{EXTRA_HEADERS_ENV} must be a JSON object of header name/value pairs"
+        )
+    return {str(k): str(v) for k, v in parsed.items()}
+
+
 def _client(args) -> ApiClient:
     creds = _load(args)
     profile = DeviceProfile.detect(
@@ -415,9 +445,17 @@ def _client(args) -> ApiClient:
         package_name=creds.app_id,
         app_version="",
     )
-    return ApiClient(creds, device=profile, base_url=args.base_url,
-                     scheme=args.scheme, client_type=args.client_type,
-                     timeout=args.timeout)
+    return ApiClient(
+        creds,
+        device=profile,
+        base_url=args.base_url,
+        scheme=args.scheme,
+        client_type=args.client_type,
+        timeout=args.timeout,
+        widget_base_url=getattr(args, "widget_base_url", None),
+        ca_bundle=getattr(args, "ca_bundle", None),
+        post_sign_headers=_load_extra_headers(),
+    )
 
 
 def _open_readonly(path) -> Tuple[Database, bool]:
@@ -479,7 +517,20 @@ def _parse_bound(text: Optional[str]) -> Optional[int]:
 # --- commands ---------------------------------------------------------------
 
 def cmd_endpoints(args) -> int:
-    print(E.describe())
+    if getattr(args, "json", False):
+        _out([
+            {
+                "name": ep.name,
+                "method": ep.method,
+                "path": ep.path,
+                "style": ep.style,
+                "summary": ep.summary,
+                "method_inferred": ep.method_inferred,
+            }
+            for ep in sorted(E.REGISTRY.values(), key=lambda e: e.path)
+        ])
+    else:
+        print(E.describe())
     return 0
 
 
@@ -1010,6 +1061,8 @@ def cmd_daemon(args) -> int:
                           file=sys.stderr, flush=True)
                     subscriber.close()
                     subscriber = None
+        max_err = max(0, int(getattr(args, "max_consecutive_errors", 3)))
+        consecutive_errors = 0
         while args.iterations == 0 or iteration < args.iterations:
             iteration += 1
             report = collector.run_once(energy_days=args.energy_days)
@@ -1017,8 +1070,33 @@ def cmd_daemon(args) -> int:
                   f"pass {iteration}: {report.summary()}", flush=True)
             for err in report.errors:
                 print(f"  ! {err}", file=sys.stderr, flush=True)
-            if getattr(args, "auto_refresh", False) and _has_auth_error(report):
-                _attempt_auto_refresh(args, client, report)
+            auth_failed = _has_auth_error(report)
+            refresh_status = "skipped"
+            if getattr(args, "auto_refresh", False) and auth_failed:
+                refresh_status = _attempt_auto_refresh(args, client, report)
+            if report.ok:
+                consecutive_errors = 0
+            else:
+                consecutive_errors += 1
+                if max_err > 0 and auth_failed and refresh_status != "refreshed":
+                    print(
+                        "  ! daemon paused: authentication failure was not "
+                        "recovered; stopping immediately to avoid account "
+                        "risk-control loops (re-import credentials or pass "
+                        "--max-consecutive-errors 0 to override)",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    return 3
+                if max_err > 0 and consecutive_errors >= max_err:
+                    print(
+                        f"  ! daemon paused: {consecutive_errors} consecutive "
+                        f"failing passes reached --max-consecutive-errors="
+                        f"{max_err}; stopping to avoid blind retries",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    return 3
             # Retention runs on the same schedule as collection. Default 0
             # keeps it off: a daemon that silently deleted rows nobody asked it
             # to delete would be worse than one that grows.
@@ -1517,13 +1595,17 @@ def cmd_geofence(args) -> int:
     lat, lon = float(args.lat), float(args.lon)
     if args.coord_system == "gcj02":
         lat, lon = gcj02_to_wgs84(lat, lon)
-    new_fence = Fence(
-        id=args.fence_id,
-        name=args.name or args.fence_id,
-        lat=lat,
-        lon=lon,
-        radius_m=float(args.radius_m),
-    )
+    try:
+        new_fence = Fence(
+            id=args.fence_id,
+            name=args.name or args.fence_id,
+            lat=lat,
+            lon=lon,
+            radius_m=float(args.radius_m),
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     updated = [f for f in existing if f.id != new_fence.id] + [new_fence]
     _save_geofence_file(target, updated)
     if args.json:

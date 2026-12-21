@@ -518,5 +518,41 @@ class TestVaultAndHttpFixes(unittest.TestCase):
         self.assertEqual(http.DEFAULT_USER_AGENT, f"XPengMate/{xpengmate.__version__}")
 
 
+class TestCliEdgePolish(unittest.TestCase):
+    def test_endpoints_json_emits_valid_json(self):
+        import io
+        buf = io.StringIO()
+        with mock.patch("sys.stdout", buf):
+            rc = cli.main(["endpoints", "--json"])
+        self.assertEqual(rc, 0)
+        items = json.loads(buf.getvalue())
+        self.assertIsInstance(items, list)
+        names = {item["name"] for item in items}
+        self.assertIn("widget_vehicle_state", names)
+        self.assertIn("my_vehicles", names)
+
+    def test_geofence_invalid_coords_returns_exit_2_without_traceback(self):
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            target = Path(td) / "fences.json"
+            err = io.StringIO()
+            with mock.patch("sys.stderr", err):
+                rc = cli.main([
+                    "geofence", "add", "--file", str(target),
+                    "--id", "bad", "--lat", "999", "--lon", "121",
+                ])
+            self.assertEqual(rc, 2)
+            self.assertIn("lat", err.getvalue())
+            err2 = io.StringIO()
+            with mock.patch("sys.stderr", err2):
+                rc2 = cli.main([
+                    "geofence", "add", "--file", str(target),
+                    "--id", "bad", "--lat", "31", "--lon", "121",
+                    "--radius-m", "-5",
+                ])
+            self.assertEqual(rc2, 2)
+            self.assertIn("radius_m", err2.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -163,18 +163,24 @@ xpengmate import-backup /path/to/ios-backup-dir --staging ./xpengmate-extracted
 # 产物默认 0700/0600，可直接封存到加密 Vault，用完删除暂存目录
 ```
 
-**B. 越狱 iOS 设备文件（App Group plist）**：
+**B. 使用你自己的 AI Agent 协助生成本地提取脚本（推荐，免手工拼装）**：
+本仓库不分发针对手机的 `adb`/`root` 或越狱拉取脚本——请自行准备本人设备的备份或本地文件，也可直接将下面这段提示词发给你自己的本地 AI Agent（如 Claude Code / Codex / Antigravity / OpenCode），让它**只生成本地提取与转换脚本、且载入后不向终端或对话上下文打印凭据明文**：
 
-```bash
-chmod 600 <path/to/cookie.plist>
-xpengmate --credentials <path/to/cookie.plist> check
+```text
+请帮我为自托管的 XPengMate 准备我本人账号的本地凭据配置（仅针对我自己的手机和账号）：
+1. 不要向终端输出或对话上下文打印任何 token、refresh_token、app_secret、appgroup_key、TEE 密钥、VIN 或 UID 明文。
+2. 只在仓库外的 0700 目录生成一个本地提取/转换脚本，根据我本机环境与我提供的自有设备备份/本地文件，提取并写入 0600 权限的 ~/.config/xpengmate/credentials.json（或直接封存进 xpengmate import-vault），目标字段：access_token、refresh_token、uid、vin、device_id、app_id、app_secret、tee_id、tee_keys。
+3. 优先使用免越狱的未加密 iOS 本地备份（xpengmate import-backup <backup-dir> --staging <0700-dir>），或结合仓内纯本地文件解析工具 scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py 完成格式转换。
+4. 写入后仅运行 `xpengmate --credentials ~/.config/xpengmate/credentials.json check` 做离线脱敏校验，确认签名与字段就绪。
 ```
 
-**C. 手动 `.env` / JSON**：
+更多格式细节见 [docs/research/credential-storage-and-pipeline.md](docs/research/credential-storage-and-pipeline.md)。
+
+**C. 手动 `.env` / JSON / 已导出的本地 `.plist`**：
 
 ```bash
 cp .env.example .env && chmod 600 .env
-# 编辑 .env 填入凭据后导入当前 shell
+# 编辑 .env 填入凭据后导入当前 shell（或直接传入已导出的 0600 cookie.plist / credentials.json）
 set -a; . ./.env; set +a
 xpengmate check
 ```
@@ -234,7 +240,7 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 | `ManualSource`（JSON / `.env`） | ✅ | 任意平台手动提供从自有安装包与设备提取的字段 |
 | `TokenRefresher`（`daemon --auto-refresh`） | ◐ | 刷新轮换状态机与瞬时故障保活已实现并接入 `daemon`；需注入刷新传输层（未注入时保持 fail-closed），注入后自动写回 `0600` JSON/Vault |
 | `LoginFlow`（`xpengmate login`） | ◐ | 三步短信 + 滑块状态机与 CLI 指引已实现；非交互 CLI 不自动过滑块，缺驱动时保持 fail-closed |
-| `AndroidDeviceFileSource` | ◐ | 提供离线 `scripts/extract/{parse_mmkv,extract_tee_mmkv,device_pull_manifest}.py` 辅助提取；自动加载器占位（退出码 2） |
+| `AndroidDeviceFileSource` | ◐ | 仅提供纯本地文件解析脚本 `scripts/extract/{parse_mmkv,extract_tee_mmkv}.py`（不提供设备拉取脚本，由用户自行准备文件或借 AI Agent 生成本地脚本）；自动加载器占位（退出码 2） |
 
 ---
 
@@ -316,9 +322,11 @@ make test-ha
 
 ---
 
-## 数据安全与凭据卫生
+## 数据安全、Clean-Room 实现与合规边界
 
-- **所有数据留在本地**：采集器仅访问你自己的账号，SQLite 主文件权限自动收紧为属主可读写；建议配合 `umask 077` 运行。
+- **独立 Clean-Room 互操作实现**：本仓库全部 Python 代码、Home Assistant 集成与 Grafana 仪表盘均基于公开互操作协议规格**独立从零编写**，**不包含**任何厂商源码、反编译代码片段、私有二进制、证书或签名/解密密钥；亦未复制、改写或链接 TeslaMate（AGPL-3.0）或任何第三方客户端源码（详见 [NOTICE](NOTICE)）。
+- **零密钥与零绕过原则**：仓库不分发 `app_secret`、解密密钥、用户凭据或 `adb`/`root`/越狱设备拉取脚本；不提供任何 DRM 绕过、脱壳、验证码/滑块自动破解、风控绕过或车机本体破解能力；所有请求强制保留 TLS 证书校验且默认不发控车指令（`ControlGate` fail-closed）。
+- **所有数据留在本地**：采集器仅访问你自己的账号，无云端代收或账号托管；SQLite 主文件权限自动收紧为属主可读写，Docker 服务默认仅绑定 `127.0.0.1`；建议配合 `umask 077` 运行。
 - **严禁提交任何个人数据**：`.env`、凭据文件、`*.plist`、`*.db`、`*.html` 均已加入 `.gitignore` 与 `.dockerignore`。提交 PR 或 Issue 前请务必脱敏并运行 `python3 scripts/redline_scan.py`。
 
 ## 致谢与参考

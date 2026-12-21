@@ -35,7 +35,7 @@ The API wraps payloads in a JSON envelope (`{"code": <int>, "msg": ..., "data": 
 | Code | Meaning | `xpeng-mate` Handling |
 |---|---|---|
 | `200` | Success | Parse `data` payload |
-| `12001101` | Token invalid / authentication rejected | Classified as auth failure (`http.AUTH_FAILURE_CODES`) |
+| `12001101` | Ambiguous gateway rejection (`lack header` / `invalid XP-Client` vs. expired token) | Excluded from `http.AUTH_FAILURE_CODES`; header-phase messages raise `ProtocolError`, `token`+`expired` is a candidate `NotAuthenticatedError` signal (`[unverified]`), and all other `12001101` replies raise `BusinessCodeError` |
 | `12010101` | Token expired (needs refresh) | Triggers `TokenRefresher` when `daemon --auto-refresh` is enabled |
 | `12040101` | Login requires slider verification challenge | Handled by `LoginFlow.finish_with_slider` (`CODE_NEED_SLIDER`) |
 | `12040106` | Slider ticket rejected / expired | Handled by `LoginFlow` (`CODE_SLIDER_FAILED`) |
