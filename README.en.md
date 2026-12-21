@@ -21,7 +21,7 @@
 
 > **Unofficial open-source project** (MIT License). Not affiliated with or endorsed by XPeng Motors. Use strictly with vehicles and accounts you own.
 
-Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture.md) · [Mobile Protocol Research](docs/research/README.md) · [Extract from APK/IPA](docs/research/extract-from-package.md) · [Extraction Scripts](scripts/extract/README.md) · [Mijia Bridge (zh)](docs/mijia-bridge.md) · [Device-Window Runbook (zh)](docs/DEVICE-WINDOW-RUNBOOK.md) · [Sanitization Policy (zh)](docs/SANITIZATION.md) · [Roadmap (zh)](ROADMAP.md) · [Changelog (zh)](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [NOTICE](NOTICE)
+Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture.md) · [Agent Setup Prompt](docs/AGENT-SETUP-PROMPT.md) · [Mobile Protocol Research](docs/research/README.md) · [Extract from APK/IPA](docs/research/extract-from-package.md) · [Extraction Scripts](scripts/extract/README.md) · [Mijia Bridge (zh)](docs/mijia-bridge.md) · [Device-Window Runbook (zh)](docs/DEVICE-WINDOW-RUNBOOK.md) · [Sanitization Policy (zh)](docs/SANITIZATION.md) · [Roadmap (zh)](ROADMAP.md) · [Changelog (zh)](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [NOTICE](NOTICE)
 
 ---
 
@@ -100,8 +100,8 @@ Legend: ✅ Implemented (code & offline tests complete) | ◐ Pipeline implement
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
-# 1. Create a private .env from the template and fill in your credentials
-cp .env.example .env
+# 1. Create a private .env from .env.template in the repo root (gitignored & skipped by redline_scan while untracked)
+cp .env.template .env
 chmod 600 .env
 
 # 2. Run the collector daemon
@@ -136,14 +136,16 @@ xpengmate --version
 
 #### Extract Static Config & Credentials, Then Run
 
-> This repository **never distributes** vendor signing/decryption keys, user tokens, or `adb`/`root`/jailbreak device-pulling scripts — it ships **pure local file parsers and input contracts only**. Prepare files from **your own** device or unencrypted Finder/iTunes backup yourself, or hand the prompt below to your own local AI coding agent so it **only generates a local extraction script** and writes `0600` credentials without printing secrets into context:
+> This repository **never distributes** vendor signing/decryption keys, user tokens, or `adb`/`root`/jailbreak device-pulling scripts — it ships **pure local file parsers and input contracts only**. Prepare files from **your own** device or unencrypted Finder/iTunes backup yourself, or hand the full template in [docs/AGENT-SETUP-PROMPT.md](docs/AGENT-SETUP-PROMPT.md) to your own local AI coding agent so it **only generates a local extraction script** and never reads/echoes secrets into the model context (protecting against both API relay leakage and relay auto-redaction corrupting keys):
 >
 > ```text
-> Help me prepare local XPengMate credentials for my own vehicle and account:
-> 1. Never print raw tokens, refresh_token, app_secret, appgroup_key, TEE keys, VIN, or UID to stdout or conversation context.
-> 2. Only generate a local helper script in a 0700 directory outside this Git repo to convert my own local backup/exported files into a 0600 ~/.config/xpengmate/credentials.json (or seal via `xpengmate import-vault`) with fields: access_token, refresh_token, uid, vin, device_id, app_id, app_secret, tee_id, tee_keys.
-> 3. Prefer unencrypted iOS Finder/iTunes backup (`xpengmate import-backup <backup-dir> --staging <0700-dir>`) or the local file parsers in `scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py`.
-> 4. Verify offline with `xpengmate --credentials ~/.config/xpengmate/credentials.json check`.
+> Help me prepare local XPengMate credentials for my own vehicle and account (adapt to my platform: iOS or Android):
+> 1. Keep all secrets (tokens, refresh_token, app_secret, appgroup_key, MMKV keys, TEE keys, VIN, UID) strictly inside local scripts/tools — never read or print raw secrets into stdout or conversation context (avoids API relay leakage and relay auto-redaction corrupting credentials).
+> 2. Only generate a local helper script to write my credentials into a 0600 `.env` (following `.env.template`, gitignored & skipped by `redline_scan.py` while untracked) or seal via `xpengmate import-vault`:
+>    - iOS (`XPENG_PLATFORM='ios'`, `--scheme ios --client-type 2`): prefer unencrypted backup (`xpengmate import-backup`) or `scripts/extract/parse_ios_creds.py`.
+>    - Android (`XPENG_PLATFORM='android'`, `XPENG_AUTH='manual'`, `--scheme android --client-type 1`): parse exported `shared_prefs` / `mmkv` / `tee` files with `scripts/extract/{parse_mmkv,extract_tee_mmkv}.py`.
+>    - Static config (both): inspect my own `.ipa`/`.apk` via `scripts/extract/extract_from_package.py`.
+> 3. Verify offline with `xpengmate --scheme <ios|android> --client-type <2|1> check` and `python3 scripts/redline_scan.py`.
 > ```
 
 ```bash

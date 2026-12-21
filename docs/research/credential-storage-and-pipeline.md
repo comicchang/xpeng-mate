@@ -49,16 +49,20 @@ Typical local file formats if you inspect your own device export:
 | Security MMKV (`tee`) | Append-only MMKV v3 KV log | `extract_tee_mmkv.py --path <local-tee-file>` |
 | Standalone iOS App Group `.plist` | Apple plist (optional `--appgroup-key "$XPENG_APPGROUP_KEY"`) | `parse_ios_creds.py <local-plist>` |
 
-### Copy-Paste Prompt for Your Own AI Agent (Generate Local Script, Zero Plaintext Echo)
+### Copy-Paste Prompt for Your Own AI Agent (Generate Local Script, Zero Plaintext Exposure)
 
-If you use your own local AI coding agent (Claude Code, Codex, Antigravity, OpenCode, etc.), paste the prompt below so it **only generates a local extraction/import script** tailored to your environment and loads credentials into `0600` files without printing secrets back into the conversation context:
+If you use your own local AI coding agent (Claude Code, Codex, Antigravity, OpenCode, etc.), see the full bilingual template in [`docs/AGENT-SETUP-PROMPT.md`](../AGENT-SETUP-PROMPT.md) or paste the prompt below.
+
+> **Why secrets must stay strictly inside local scripts/tools (never read into LLM context)**:
+> 1. Third-party API relays or cloud LLM providers may log context, creating credential leakage risk.
+> 2. Some API relays automatically redact/mask JWTs and long hex keys (`***`), which silently corrupts credentials if they pass through model context before being written to `.env` or JSON.
 
 ```text
 You are helping me configure my self-hosted XPengMate telemetry collector for my own vehicle and account.
 
 Rules:
-1. Do NOT print, echo, or return any raw token, refresh_token, app_secret, appgroup_key, TEE key, VIN, or UID into stdout or the conversation context.
-2. Only generate a local Python/shell helper script (outside the Git repository, in a 0700 directory) that reads the local backup or device files I provide and writes a 0600 JSON file matching XPengMate's credentials schema:
+1. Keep all secrets (access_token, refresh_token, app_secret, appgroup_key, MMKV keys, TEE keys, VIN, UID) strictly inside local scripts/tools — do NOT read raw secret files into model context and do NOT print or echo secrets to stdout (prevents both API relay leakage and relay auto-redaction corrupting keys).
+2. Only generate a local Python/shell helper script (in a 0700 staging dir outside the repo) that reads the local backup or device files I provide and writes a 0600 `.env` (following `.env.template`, gitignored and skipped by `redline_scan.py` while untracked) or `~/.config/xpengmate/credentials.json` matching XPengMate's credentials schema:
    {
      "access_token": "...",
      "refresh_token": "...",
@@ -70,9 +74,12 @@ Rules:
      "tee_id": "...",
      "tee_keys": {"keys": [{"key": "<base64-16B-key>"}]}
    }
-3. Prefer the no-jailbreak unencrypted iOS Finder/iTunes backup path (`xpengmate import-backup <backup-dir> --staging <0700-dir>`) when available; otherwise help me convert the local files I already exported from my own device using `scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py`.
-4. After writing `~/.config/xpengmate/credentials.json` (mode 0600) or sealing it with `xpengmate import-vault`, verify offline with:
-   `xpengmate --credentials ~/.config/xpengmate/credentials.json check`
+3. Adapt to my platform:
+   - iOS (`XPENG_PLATFORM='ios'`, `--scheme ios --client-type 2`): prefer unencrypted Finder/iTunes backup (`xpengmate import-backup <backup-dir> --staging <0700-dir>`) or parse local App Group `.plist` via `scripts/extract/parse_ios_creds.py`.
+   - Android (`XPENG_PLATFORM='android'`, `XPENG_AUTH='manual'`, `--scheme android --client-type 1`): parse my locally exported `shared_prefs/*.xml`, `files/mmkv/*`, and `files/mmkv/tee` via `scripts/extract/{parse_mmkv,extract_tee_mmkv}.py`.
+   - Static package parameters (both platforms): inspect my own `.ipa`/`.apk` via `scripts/extract/extract_from_package.py`.
+4. After writing `.env` (mode 0600) or sealing via `xpengmate import-vault`, verify offline with:
+   `set -a; . ./.env; set +a && xpengmate --scheme <ios|android> --client-type <2|1> check --json`
    and confirm `python3 scripts/redline_scan.py` reports 0 violations inside the repo.
 ```
 

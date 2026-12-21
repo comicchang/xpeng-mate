@@ -48,7 +48,7 @@ python3 scripts/redline_scan.py --literals "$PRIVATE_LITERALS"
 | `--literals FILE` | 无 | 私有精确字面量清单，每行一个，命中类别记为 `LIT` |
 | `--self-test` | — | 每个形态须在合成样本上命中，良性样本须静默 |
 
-- **排除范围**：目录 `.git`、`.venv`、`venv`、`__pycache__`、`.pytest_cache`、`.ruff_cache`、`.mypy_cache`、`htmlcov`、`artifacts`、`.eggs` 及 `*.egg-info`，文件 `uv.lock`。扫描器自身不被扫描，因为其合成样本在运行时拼接。
+- **排除范围**：目录 `.git`、`.venv`、`venv`、`__pycache__`、`.pytest_cache`、`.ruff_cache`、`.mypy_cache`、`htmlcov`、`artifacts`、`.eggs` 及 `*.egg-info`，文件 `uv.lock`。在 Git 仓库内执行常规扫描时，未被 Git 追踪（`git ls-files` 不含）的本地私有文件（`.env`、`.env.*`、`credentials*.json`、`creds*.json`、`*.plist`、`*.db` 及 `.dotai/`/`.omp/` 等本地 Agent 目录）会自动跳过，便于操作者在仓库根目录直接保留 `.env` 运行；但模板文件（`.env.template` / `.env.example`）与任何被 `git add` 追踪的文件**绝不跳过**，传入 `--strict` 或在非 Git 目录下（如 `git archive` 历史复扫）亦严格全量扫描。扫描器自身不被扫描，因为其合成样本在运行时拼接。
 - **输出**：`allowed` 行表示在豁免额度内的命中；`VIOLATION` 行给出类别、位置与匹配长度；末行为 `raw hits`、`allowed`、`violations` 汇总。匹配文本从不输出。
 
 ## 3. 良性豁免目录
@@ -82,7 +82,7 @@ python3 scripts/redline_scan.py --literals "$PRIVATE_LITERALS"
 ## 5. 新增代码与文档的脱敏策略
 
 - **示例占位**：示例一律使用占位值，如 `<access_token>`、`<vin>`、`TEST-VIN-0001`、`uid 10000000`、测试坐标夹具。测试所需的 VIN 形态值在运行时拼接生成，源码中不出现 VIN 形态字面量。
-- **环境模板**：`.env.example` 的所有取值为尖括号占位并以单引号包裹（可被 `sh` 直接 source），敏感键默认注释。
+- **环境模板**：`.env.template`（及兼容保留的 `.env.example`）的所有取值为尖括号占位并以单引号包裹（可被 `sh` 直接 source，亦可被 `docker compose` 读取），敏感键默认注释；复制生成的 `.env` 已在 `.gitignore` 中忽略。
 - **忽略规则**：`.gitignore` 排除 `.env`、凭据 JSON（`credentials*.json`、`creds*.json`、`*.credentials.json`）、plist、数据库、HTML 报表与 `artifacts/`。使用自定义 `--out` 路径写出的报表不在排除之列，需操作者自行忽略。
 - **真值清单**：精确字面量清单由维护者本地保管，仓库内只保存类别与形态正则。
 

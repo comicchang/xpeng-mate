@@ -25,12 +25,14 @@ Usage
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, FrozenSet, Iterable, List, Optional, Sequence, Tuple
 
 SELF_PATH = Path(__file__).resolve()
 DEFAULT_ALLOW = SELF_PATH.parent / "redline_allow.tsv"
@@ -41,6 +43,37 @@ EXCLUDED_DIRS = frozenset({
 })
 EXCLUDED_SUFFIXES = (".egg-info",)
 EXCLUDED_FILES = frozenset({"uv.lock"})
+
+#: Local runtime/config paths ignored by ``.gitignore`` that operators may keep
+#: in the repository root for convenience (e.g. ``.env``, ``credentials.json``,
+#: local Agent overlays). They are skipped ONLY when scanning a Git repository
+#: AND the path is NOT tracked by Git (``git ls-files``). Tracked templates
+#: (``.env.template``, ``.env.example``) and any accidentally ``git add -f``'d
+#: secret file are ALWAYS scanned, and ``--strict`` disables skipping entirely.
+LOCAL_IGNORED_DIRS = frozenset({
+    ".envs", "xpengmate-extracted",
+    ".agents", ".claude", ".codex", ".dotai", ".omp", ".omo",
+    ".serena", ".memsearch", ".code-review-graph",
+})
+LOCAL_IGNORED_FILE_GLOBS = (
+    ".env",
+    ".env.*",
+    "credentials*.json",
+    "creds*.json",
+    "*.credentials.json",
+    "tee*.json",
+    "*.plist",
+    "*.token",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+    "*.sqlite",
+    "*.sqlite3",
+    "*.mmkv",
+    "xpengmate-report.html",
+    "opencode.json",
+)
+ALWAYS_SCAN_NAMES = frozenset({".env.example", ".env.template"})
 
 # Category -> (human description, compiled pattern)
 PATTERNS: Dict[str, Tuple[str, "re.Pattern[str]"]] = {
@@ -128,11 +161,43 @@ def load_literals(path: Optional[Path]) -> List[str]:
             if ln.strip() and not ln.lstrip().startswith("#")]
 
 
-def iter_files(root: Path) -> Iterable[Path]:
+def _git_tracked_files(root: Path) -> Optional[FrozenSet[str]]:
+    """Return relative POSIX paths tracked by Git under ``root``, or ``None``."""
+    if not (root / ".git").exists():
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=str(root),
+            capture_output=True,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    raw = proc.stdout.decode("utf-8", errors="replace")
+    return frozenset(p for p in raw.split("\0") if p)
+
+
+def _is_local_ignored_file(name: str) -> bool:
+    if name in ALWAYS_SCAN_NAMES:
+        return False
+    return any(fnmatch.fnmatch(name, pat) for pat in LOCAL_IGNORED_FILE_GLOBS)
+
+
+def iter_files(root: Path, *, strict: bool = False) -> Iterable[Path]:
+    tracked = None if strict else _git_tracked_files(root)
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(
-            d for d in dirnames
-            if d not in EXCLUDED_DIRS and not d.endswith(EXCLUDED_SUFFIXES))
+        rel_dir = Path(dirpath).relative_to(root)
+        kept_dirs: List[str] = []
+        for d in sorted(dirnames):
+            if d in EXCLUDED_DIRS or d.endswith(EXCLUDED_SUFFIXES):
+                continue
+            if tracked is not None and d in LOCAL_IGNORED_DIRS:
+                prefix = (rel_dir / d).as_posix() + "/"
+                if not any(p.startswith(prefix) for p in tracked):
+                    continue
+            kept_dirs.append(d)
+        dirnames[:] = kept_dirs
         for name in sorted(filenames):
             if name in EXCLUDED_FILES:
                 continue
@@ -140,6 +205,13 @@ def iter_files(root: Path) -> Iterable[Path]:
             if path.resolve() == SELF_PATH:
                 continue
             if path.is_symlink() or not path.is_file():
+                continue
+            relpath = path.relative_to(root).as_posix()
+            if (
+                tracked is not None
+                and _is_local_ignored_file(name)
+                and relpath not in tracked
+            ):
                 continue
             yield path
 
@@ -156,9 +228,14 @@ def scan_text(text: str, relpath: str, literals: Sequence[str] = ()) -> List[Hit
     return hits
 
 
-def scan_tree(root: Path, literals: Sequence[str]) -> List[Hit]:
+def scan_tree(
+    root: Path,
+    literals: Sequence[str],
+    *,
+    strict: bool = False,
+) -> List[Hit]:
     hits: List[Hit] = []
-    for path in iter_files(root):
+    for path in iter_files(root, strict=strict):
         data = path.read_bytes()
         if b"\0" in data:
             continue
@@ -196,6 +273,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="allowlist TSV (default: next to this script)")
     ap.add_argument("--literals", type=Path, default=None,
                     help="private file of exact literals, one per line; never commit")
+    ap.add_argument("--strict", action="store_true",
+                    help="scan every file including untracked local .env / "
+                         "credential files (automatic outside a Git repo)")
     ap.add_argument("--self-test", action="store_true",
                     help="prove the patterns fire on synthetic samples and exit")
     args = ap.parse_args(argv)
@@ -206,7 +286,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     root = args.root.resolve()
     allow = load_allow(args.allow)
     literals = load_literals(args.literals)
-    hits = scan_tree(root, literals)
+    hits = scan_tree(root, literals, strict=args.strict)
 
     per_key: Dict[Tuple[str, str], List[Hit]] = {}
     for h in hits:

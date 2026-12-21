@@ -198,6 +198,56 @@ class TestRepoHygiene(unittest.TestCase):
             f"docker-compose.yml image tags {compose_tags} != pyproject.toml version {ver_pyproject}",
         )
 
+    def test_env_template_tracked_and_untracked_env_skipped_by_redline(self):
+        import tempfile
+
+        self.assertTrue((REPO / ".env.template").is_file())
+        proc_tpl = subprocess.run(
+            ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", ".env.template"],
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(proc_tpl.returncode, 0, ".env.template must not be gitignored")
+
+        sample_jwt = "eyJ" + "a" * 12 + "." + "b" * 12 + "." + "c" * 12
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            (root / ".env").write_text(f"XPENG_ACCESS_TOKEN='{sample_jwt}'\n", encoding="utf-8")
+            (root / "credentials.json").write_text(f'{{"access_token":"{sample_jwt}"}}\n', encoding="utf-8")
+
+            p_untracked = subprocess.run(
+                [sys.executable, str(REPO / "scripts" / "redline_scan.py"), "--root", str(root), "--allow", "/dev/null"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(p_untracked.returncode, 0, f"untracked .env should be skipped:\n{p_untracked.stdout}")
+
+            p_strict = subprocess.run(
+                [sys.executable, str(REPO / "scripts" / "redline_scan.py"), "--root", str(root), "--allow", "/dev/null", "--strict"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(p_strict.returncode, 0, "--strict must scan untracked .env")
+
+            subprocess.run(["git", "add", "-f", ".env"], cwd=root, check=True)
+            p_tracked = subprocess.run(
+                [sys.executable, str(REPO / "scripts" / "redline_scan.py"), "--root", str(root), "--allow", "/dev/null"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(p_tracked.returncode, 0, "git-tracked .env must trigger redline violation")
+
+            subprocess.run(["git", "rm", "--cached", "-q", ".env"], cwd=root, check=True)
+            (root / ".env.template").write_text(f"XPENG_ACCESS_TOKEN='{sample_jwt}'\n", encoding="utf-8")
+            p_template = subprocess.run(
+                [sys.executable, str(REPO / "scripts" / "redline_scan.py"), "--root", str(root), "--allow", "/dev/null"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(p_template.returncode, 0, ".env.template must always be scanned")
+
 
 if __name__ == "__main__":
     unittest.main()

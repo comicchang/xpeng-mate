@@ -2,7 +2,7 @@
 # XPengMate — Self-hosted telemetry stack (TeslaMate-style)
 #
 # Quick start (collector only):
-#   cp .env.example .env && chmod 600 .env   # fill in your credentials
+#   cp .env.template .env && chmod 600 .env  # fill in your credentials (ignored by Git & redline_scan when untracked)
 #   docker compose up -d
 #   docker compose logs -f collector
 #

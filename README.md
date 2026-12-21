@@ -21,7 +21,7 @@
 
 > **非官方开源项目**（MIT License），与小鹏汽车无任何隶属、授权或背书关系。仅限用于你本人拥有的车辆与账号，详见[免责声明](#免责声明)。
 
-文档导航：[核心库说明](docs/core.md) · [系统架构](docs/architecture.md) · [移动端协议研究](docs/research/README.md) · [从 APK/IPA 自提取](docs/research/extract-from-package.md) · [自提取脚本](scripts/extract/README.md) · [米家/小爱桥接](docs/mijia-bridge.md) · [设备窗口操作单](docs/DEVICE-WINDOW-RUNBOOK.md) · [脱敏与红线政策](docs/SANITIZATION.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [NOTICE](NOTICE)
+文档导航：[核心库说明](docs/core.md) · [系统架构](docs/architecture.md) · [Agent 配置提示词模板](docs/AGENT-SETUP-PROMPT.md) · [移动端协议研究](docs/research/README.md) · [从 APK/IPA 自提取](docs/research/extract-from-package.md) · [自提取脚本](scripts/extract/README.md) · [米家/小爱桥接](docs/mijia-bridge.md) · [设备窗口操作单](docs/DEVICE-WINDOW-RUNBOOK.md) · [脱敏与红线政策](docs/SANITIZATION.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [NOTICE](NOTICE)
 
 ---
 
@@ -99,8 +99,8 @@
 像 TeslaMate 一样在 NAS / 服务器 / 树莓派上长期运行：
 
 ```bash
-# 1. 复制环境变量模板并收紧权限，填入你本人的凭据字段
-cp .env.example .env
+# 1. 复制环境变量模板并收紧权限，直接填入仓库根 .env（已被 .gitignore 忽略且未追踪时跳过红线扫描）
+cp .env.template .env
 chmod 600 .env
 
 # 2. 仅启动核心采集守护进程（写入命名卷中的 SQLite）
@@ -164,23 +164,26 @@ xpengmate import-backup /path/to/ios-backup-dir --staging ./xpengmate-extracted
 ```
 
 **B. 使用你自己的 AI Agent 协助生成本地提取脚本（推荐，免手工拼装）**：
-本仓库不分发针对手机的 `adb`/`root` 或越狱拉取脚本——请自行准备本人设备的备份或本地文件，也可直接将下面这段提示词发给你自己的本地 AI Agent（如 Claude Code / Codex / Antigravity / OpenCode），让它**只生成本地提取与转换脚本、且载入后不向终端或对话上下文打印凭据明文**：
+本仓库不分发针对手机的 `adb`/`root` 或越狱拉取脚本——请自行准备本人设备的备份或本地文件，也可直接复制完整模板 [docs/AGENT-SETUP-PROMPT.md](docs/AGENT-SETUP-PROMPT.md) 发给你自己的本地 AI Agent（Claude Code / Codex / Antigravity / OpenCode 等）。
+> **铁律：所有密钥与凭据只准通过本地脚本/工具在磁盘上直接提取与写入，不得由大模型读取进上下文**——一方面避免经由第三方 API 中转站造成凭据泄露，另一方面避免部分中转站自动对密钥/token 脱敏打码导致写入的凭据损坏不可用。
 
 ```text
-请帮我为自托管的 XPengMate 准备我本人账号的本地凭据配置（仅针对我自己的手机和账号）：
-1. 不要向终端输出或对话上下文打印任何 token、refresh_token、app_secret、appgroup_key、TEE 密钥、VIN 或 UID 明文。
-2. 只在仓库外的 0700 目录生成一个本地提取/转换脚本，根据我本机环境与我提供的自有设备备份/本地文件，提取并写入 0600 权限的 ~/.config/xpengmate/credentials.json（或直接封存进 xpengmate import-vault），目标字段：access_token、refresh_token、uid、vin、device_id、app_id、app_secret、tee_id、tee_keys。
-3. 优先使用免越狱的未加密 iOS 本地备份（xpengmate import-backup <backup-dir> --staging <0700-dir>），或结合仓内纯本地文件解析工具 scripts/extract/{extract_from_package,parse_ios_creds,parse_mmkv,extract_tee_mmkv}.py 完成格式转换。
-4. 写入后仅运行 `xpengmate --credentials ~/.config/xpengmate/credentials.json check` 做离线脱敏校验，确认签名与字段就绪。
+请帮我为自托管的 XPengMate 准备我本人账号的本地凭据配置（自动适配我当前的 iOS 或 Android 设备与文件）：
+1. 所有密钥、token、refresh_token、app_secret、appgroup_key、MMKV 密钥、TEE 密钥、VIN 与 UID 只准由本地脚本/工具直接读取和写盘，严禁让大模型读取明文或打印到终端/对话上下文（防止中转站泄密或中转站自动脱敏导致密钥损坏不可用）。
+2. 只生成一个本地提取/转换脚本，按 `.env.template` 格式写入 0600 权限的仓库根目录 `.env`（已被 `.gitignore` 忽略且未追踪时跳过红线扫描）或封存进 `xpengmate import-vault`：
+   - iOS（`XPENG_PLATFORM='ios'`，`--scheme ios --client-type 2`）：优先用免越狱未加密备份 `xpengmate import-backup`，或用 `scripts/extract/parse_ios_creds.py` 解析本地 App Group plist；
+   - Android（`XPENG_PLATFORM='android'`、`XPENG_AUTH='manual'`，`--scheme android --client-type 1`）：用 `scripts/extract/{parse_mmkv,extract_tee_mmkv}.py` 解析我本地导出的 `shared_prefs` / `mmkv` / `tee` 文件并填入 `.env`。
+   - 静态参数（双端）：可用 `scripts/extract/extract_from_package.py` 只读解析自有 `.ipa`/`.apk`。
+3. 写入后加载 `.env`，按对应平台运行 `xpengmate --scheme <ios|android> --client-type <2|1> check` 与 `python3 scripts/redline_scan.py` 做离线脱敏校验，确认签名就绪且 0 violations。
 ```
 
-更多格式细节见 [docs/research/credential-storage-and-pipeline.md](docs/research/credential-storage-and-pipeline.md)。
+完整提示词与单次只读探针步骤见 [docs/AGENT-SETUP-PROMPT.md](docs/AGENT-SETUP-PROMPT.md)，本地文件格式细节见 [docs/research/credential-storage-and-pipeline.md](docs/research/credential-storage-and-pipeline.md)。
 
 **C. 手动 `.env` / JSON / 已导出的本地 `.plist`**：
 
 ```bash
-cp .env.example .env && chmod 600 .env
-# 编辑 .env 填入凭据后导入当前 shell（或直接传入已导出的 0600 cookie.plist / credentials.json）
+cp .env.template .env && chmod 600 .env
+# 编辑仓库根目录 .env 填入凭据后导入当前 shell（或直接传入 0600 credentials.json / cookie.plist）
 set -a; . ./.env; set +a
 xpengmate check
 ```
