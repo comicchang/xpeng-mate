@@ -12,7 +12,13 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, UnitOfLength
+from homeassistant.const import PERCENTAGE, UnitOfLength, UnitOfTemperature
+
+try:
+    from homeassistant.const import UnitOfPower, UnitOfTime
+except ImportError:  # pragma: no cover - compatibility with minimal stubs
+    UnitOfPower = None  # type: ignore[assignment]
+    UnitOfTime = None  # type: ignore[assignment]
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -39,6 +45,10 @@ async def async_setup_entry(
             XPengRangeSensor(coordinator, entry),
             XPengChargeStatusSensor(coordinator, entry),
             XPengLocationSensor(coordinator, entry),
+            XPengOdometerSensor(coordinator, entry),
+            XPengCabinTemperatureSensor(coordinator, entry),
+            XPengChargePowerSensor(coordinator, entry),
+            XPengChargeTimeRemainingSensor(coordinator, entry),
             XPengTirePressureFLSensor(coordinator, entry),
             XPengTirePressureFRSensor(coordinator, entry),
             XPengTirePressureRLSensor(coordinator, entry),
@@ -147,11 +157,92 @@ class XPengLocationSensor(XPengBaseSensor):
             attrs["latitude"] = self.data.latitude
         if self.data.longitude is not None:
             attrs["longitude"] = self.data.longitude
+        if self.data.gcj02_latitude is not None:
+            attrs["gcj02_latitude"] = self.data.gcj02_latitude
+        if self.data.gcj02_longitude is not None:
+            attrs["gcj02_longitude"] = self.data.gcj02_longitude
         if self.data.last_update is not None:
             attrs["last_update"] = datetime.fromtimestamp(
                 self.data.last_update, tz=timezone.utc
             ).isoformat()
         return attrs
+
+
+class XPengOdometerSensor(XPengBaseSensor):
+    """Total vehicle odometer sensor."""
+
+    _attr_device_class = SensorDeviceClass.DISTANCE
+    _attr_native_unit_of_measurement = UnitOfLength.KILOMETERS
+    _attr_state_class = getattr(SensorStateClass, "TOTAL_INCREASING", None)
+    _attr_icon = "mdi:counter"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "odometer")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.data.total_mileage
+
+
+class XPengCabinTemperatureSensor(XPengBaseSensor):
+    """Cabin temperature sensor."""
+
+    _attr_device_class = getattr(SensorDeviceClass, "TEMPERATURE", None)
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:thermometer"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "cabin_temperature")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.data.cabin_temp
+
+
+class XPengChargePowerSensor(XPengBaseSensor):
+    """Instantaneous charging power sensor."""
+
+    _attr_device_class = getattr(SensorDeviceClass, "POWER", None)
+    _attr_native_unit_of_measurement = (
+        UnitOfPower.KILO_WATT if UnitOfPower is not None else "kW"
+    )
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:flash"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "charge_power")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.data.charge_power_kw
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attrs: dict[str, Any] = {}
+        if self.data.charge_voltage is not None:
+            attrs["voltage"] = self.data.charge_voltage
+        if self.data.charge_current is not None:
+            attrs["current"] = self.data.charge_current
+        return attrs
+
+
+class XPengChargeTimeRemainingSensor(XPengBaseSensor):
+    """Estimated minutes remaining until charge completes."""
+
+    _attr_device_class = getattr(SensorDeviceClass, "DURATION", None)
+    _attr_native_unit_of_measurement = (
+        UnitOfTime.MINUTES if UnitOfTime is not None else "min"
+    )
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:timer-outline"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "charge_time_remaining")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.data.charge_minutes_remaining
 
 
 class XPengTirePressureSensor(XPengBaseSensor):

@@ -67,6 +67,7 @@ class _Pending:
     started_at: float
     fields: Dict[str, Any]
     confirm_expect: Mapping[str, Any]
+    issued_wall_at: Optional[float] = None
 
 
 class CarLink:
@@ -101,6 +102,14 @@ class CarLink:
         """Commands still awaiting confirmation or settlement."""
         return len(self._pending)
 
+    def is_pending(self, msg_id: str) -> bool:
+        """True while ``msg_id`` is awaiting confirmation or timeout."""
+        return msg_id in self._pending
+
+    def pending_ids(self) -> Tuple[str, ...]:
+        """Snapshot of currently pending message ids in registration order."""
+        return tuple(self._pending.keys())
+
     def begin(
         self,
         command_id: str,
@@ -108,6 +117,7 @@ class CarLink:
         msg_id: Optional[str] = None,
         confirm_fields: Optional[Iterable[str]] = None,
         expected: Optional[Mapping[str, Any]] = None,
+        issued_wall_at: Optional[float] = None,
     ) -> str:
         """Register ``command_id`` as pending and return its msg_id.
 
@@ -145,28 +155,36 @@ class CarLink:
             started_at=self._clock(),
             fields={},
             confirm_expect=MappingProxyType(expect),
+            issued_wall_at=issued_wall_at,
         )
         return msg_id
+
     def on_receipt(
-        self, msg_id: str, fields: Mapping[str, Any]
+        self,
+        msg_id: str,
+        fields: Mapping[str, Any],
+        *,
+        observed_at: Optional[float] = None,
     ) -> Optional[CommandOutcome]:
         """Accumulate one receipt; confirm when every field matches.
 
-        Unknown ids return ``None``.  A command with no confirm
-        fields succeeds on its first receipt; otherwise it succeeds
-        once every confirm field is present (non-``None``) and —
-        where an expectation is declared — carries the expected
-        value after normalisation.  Receipt field names are
-        canonicalised before accumulation (a wire name such as
-        ``acTemperature`` is stored under its model name
-        ``climate_temp``), so a later wire-vocabulary receipt
-        correctly supersedes an earlier model-vocabulary value for
-        the same field.  A present-but-wrong value stays pending
-        (``None``) until a matching receipt or timeout; it must never
-        settle SUCCESS.
+        Unknown ids return ``None``. When both ``issued_wall_at`` (at
+        :meth:`begin`) and ``observed_at`` are supplied and
+        ``observed_at < issued_wall_at``, the stale pre-command snapshot is
+        ignored so delayed status polls cannot falsely confirm or overwrite
+        post-command state. A command with no confirm fields succeeds on its
+        first non-stale receipt; otherwise it succeeds once every confirm
+        field is present (non-``None``) and — where an expectation is
+        declared — carries the expected value after normalisation.
         """
         entry = self._pending.get(msg_id)
         if entry is None:
+            return None
+        if (
+            entry.issued_wall_at is not None
+            and observed_at is not None
+            and float(observed_at) < float(entry.issued_wall_at)
+        ):
             return None
         canonical = {
             canonical_confirm_field(name): value

@@ -355,6 +355,41 @@ def build_parser() -> argparse.ArgumentParser:
     lg.add_argument("--mobile", default=None,
                     help="optional phone number (never logged)")
 
+    lp = add("live-poll", "poll live vehicle status via ephemeral TEE key pool + MQTT st=19")
+    lp.add_argument("--env-file", default=None,
+                    help="path to 0600 .env file (tokens updated atomically on refresh)")
+    lp.add_argument("--loop", action="store_true", default=False,
+                    help="run continuously with adaptive or fixed interval")
+    lp.add_argument("--interval", type=float, default=300.0,
+                    help="fixed interval in seconds when --no-adaptive is set (default: 300)")
+    lp.add_argument("--no-adaptive", action="store_true", default=False,
+                    help="disable adaptive driving/charging/idle sampling intervals")
+    lp.add_argument("--active-interval", type=float, default=60.0,
+                    help="polling interval in seconds while driving or charging (default: 60)")
+    lp.add_argument("--idle-interval", type=float, default=600.0,
+                    help="base polling interval in seconds while parked/idle (default: 600)")
+    lp.add_argument("--max-idle-interval", type=float, default=900.0,
+                    help="maximum idle polling interval in seconds (default: 900)")
+    lp.add_argument("--geofence-file", default=None,
+                    help="optional 0600 geofence JSON file for drive start/end labels")
+    lp.add_argument("--tariff-file", default=None,
+                    help="optional 0600 charge tariff JSON file for per-kWh cost estimation")
+    lp.add_argument("--redact", action="store_true", default=True,
+                    help="redact VIN in stdout output (default: true)")
+
+    an = add("analytics", "compute TeslaMate-style vampire drain, battery health, mileage & charge costs")
+    an.add_argument("--vin", default=None, help="target VIN (default: all vehicles in DB)")
+    an.add_argument("--rate", type=float, default=0.0,
+                    help="fallback electricity rate per kWh when session has no tariff (default: 0.0)")
+
+    hd = add("ha-dashboard", "generate Home Assistant Lovelace V2 dashboard JSON")
+    hd.add_argument("--title", default="小鹏汽车", help="dashboard title")
+    hd.add_argument("--url-path", default="xpeng-mate", help="dashboard url_path (must include '-')")
+    hd.add_argument("--entity-prefix", default="xpeng_vehicle", help="HA entity prefix")
+    hd.add_argument("--raw", action="store_true", default=False,
+                    help="emit raw Lovelace config without .storage envelope")
+    hd.add_argument("--out", default=None, help="write JSON to path instead of stdout")
+
     add("report", "summarise the local database")
 
     pr = add("prune", "delete operational rows older than N days "
@@ -372,6 +407,9 @@ def build_parser() -> argparse.ArgumentParser:
                           "of the owner's API quota)")
     doc.add_argument("--redact", action="store_true", default=False,
                      help="redact VINs in vehicle summaries and check details")
+    doc.add_argument("--issue-report", action="store_true", default=False,
+                     help="print a compact double-redacted Markdown snapshot "
+                          "(<=4000 chars) safe to paste into a GitHub Issue")
 
     ex = add("export", "write trips / charging / summary to CSV or JSON")
     ex.add_argument("--dataset", choices=("trips", "charging", "summary"),
@@ -1300,14 +1338,17 @@ def cmd_html(args) -> int:
 
 def cmd_doctor(args) -> int:
     """Holistic health check. Offline unless --probe-network is given."""
-    from .doctor import run_doctor
+    from .doctor import format_issue_report, run_doctor
+    issue_report = bool(getattr(args, "issue_report", False))
     report = run_doctor(args.db, credentials_path=args.credentials,
                         environ=dict(os.environ),
                         probe_network=args.probe_network,
                         overrides={"app_id": args.app_id,
                                    "app_secret": args.app_secret},
-                        redact=bool(getattr(args, "redact", False)))
-    if args.json:
+                        redact=bool(getattr(args, "redact", False)) or issue_report)
+    if issue_report:
+        print(format_issue_report(report))
+    elif args.json:
         _out(report)
     else:
         for check in report["checks"]:
@@ -1703,6 +1744,77 @@ def cmd_login(args) -> int:
     return 0
 
 
+def cmd_live_poll(args) -> int:
+    """Poll real-time vehicle state via ephemeral key pool + MQTT st=19."""
+    from .cloud_live import poll_once_to_db, run_live_loop
+
+    db_path = Path(args.db)
+    env_path = Path(args.env_file) if args.env_file else None
+    geofence_file = Path(args.geofence_file) if args.geofence_file else None
+    tariff_file = Path(args.tariff_file) if args.tariff_file else None
+    if args.loop:
+        return run_live_loop(
+            db_path,
+            env_path=env_path,
+            interval=args.interval,
+            timeout=args.timeout,
+            redact=True,
+            adaptive=not args.no_adaptive,
+            active_interval=args.active_interval,
+            idle_interval=args.idle_interval,
+            max_idle_interval=args.max_idle_interval,
+            geofence_file=geofence_file,
+            tariff_file=tariff_file,
+        )
+    summary = poll_once_to_db(
+        db_path,
+        env_path=env_path,
+        timeout=args.timeout,
+        redact=True,
+    )
+    _out(summary)
+    return 0
+
+
+def cmd_analytics(args) -> int:
+    """Print TeslaMate-style vampire drain, battery health, mileage & charge costs."""
+    from .analytics_ext import build_teslamate_summary
+
+    db = Database(args.db)
+    try:
+        if args.vin:
+            vins = [args.vin]
+        else:
+            vins = [row["vin"] for row in db.vehicles()]
+        result = {
+            vin: build_teslamate_summary(db, vin, default_rate=args.rate)
+            for vin in vins
+        }
+    finally:
+        db.close()
+    _out(result)
+    return 0
+
+
+def cmd_ha_dashboard(args) -> int:
+    """Generate the Home Assistant Lovelace V2 dashboard JSON."""
+    from .ha_dashboard import build_lovelace_dashboard
+
+    payload = build_lovelace_dashboard(
+        title=args.title,
+        url_path=args.url_path,
+        entity_prefix=args.entity_prefix,
+        storage_envelope=not args.raw,
+    )
+    text = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        print(text, end="")
+    return 0
+
+
 COMMANDS = {
     "vehicles": cmd_vehicles,
     "state": cmd_state,
@@ -1711,6 +1823,9 @@ COMMANDS = {
     "energy": cmd_energy,
     "collect": cmd_collect,
     "daemon": cmd_daemon,
+    "live-poll": cmd_live_poll,
+    "analytics": cmd_analytics,
+    "ha-dashboard": cmd_ha_dashboard,
     "report": cmd_report,
     "prune": cmd_prune,
     "html": cmd_html,

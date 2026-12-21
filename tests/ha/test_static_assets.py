@@ -24,7 +24,14 @@ _FORBIDDEN_SUBSTRINGS = (
 )
 _FORBIDDEN_RE = re.compile("L" + r"1N[0-9A-Z]{14}\b")
 
-_PLATFORM_FILES = ("sensor", "binary_sensor", "climate", "lock", "switch")
+_PLATFORM_FILES = (
+    "sensor",
+    "binary_sensor",
+    "climate",
+    "lock",
+    "switch",
+    "device_tracker",
+)
 _KEY_RE = re.compile(
     r'_attr_translation_key = "([a-z_]+)"|super\(\)\.__init__\(coordinator, entry, "([a-z_]+)"\)'
 )

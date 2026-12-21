@@ -1,0 +1,161 @@
+{
+  "uid": "xpeng-battery",
+  "title": "XPeng 电池健康与月度里程",
+  "tags": ["xpeng", "battery", "health", "mileage"],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15m",
+  "time": { "from": "now-180d", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "vin",
+        "label": "车辆 VIN",
+        "type": "query",
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+        "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "估算满电续航 (km)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT available_distance / NULLIF(battery_soc / 100.0, 0) AS full_range_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc >= 20 AND available_distance IS NOT NULL ORDER BY observed_at DESC LIMIT 1"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "区间平均满电续航 (km)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT AVG(available_distance / NULLIF(battery_soc / 100.0, 0)) AS avg_full_range_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc >= 20 AND available_distance IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "区间里程增长 (km)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT MAX(total_mileage) - MIN(total_mileage) AS mileage_gain_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND total_mileage IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "区间平均电量 (%)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT AVG(battery_soc) AS avg_soc_pct FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "估算 100% 满电续航趋势 (km)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, available_distance / NULLIF(battery_soc / 100.0, 0) AS full_range_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc >= 20 AND available_distance IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "总里程增长曲线 (km)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, total_mileage AS odometer_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND total_mileage IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "月度里程增长统计",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT TO_CHAR(to_timestamp(observed_at), 'YYYY-MM') AS month, MIN(total_mileage) AS start_km, MAX(total_mileage) AS end_km, MAX(total_mileage) - MIN(total_mileage) AS monthly_km, COUNT(*) AS samples FROM vehicle_states WHERE vin = ${vin:sqlstring} AND total_mileage IS NOT NULL GROUP BY TO_CHAR(to_timestamp(observed_at), 'YYYY-MM') ORDER BY month DESC"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "电量 SOC 分布 (10% 分桶)",
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT FLOOR(battery_soc / 10.0) * 10 AS soc_bucket, COUNT(*) AS samples FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 GROUP BY FLOOR(battery_soc / 10.0) * 10 ORDER BY soc_bucket"
+        }
+      ]
+    }
+  ]
+}

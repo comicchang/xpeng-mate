@@ -41,7 +41,15 @@ DASH_DIR = REPO / "grafana" / "dashboards"
 PROVISIONING_YML = REPO / "grafana" / "provisioning" / "dashboards.yml"
 DATASOURCES_YML = REPO / "grafana" / "provisioning" / "datasources.yml"
 
-EXPECTED_DASHBOARDS = {"overview", "drives", "charges", "states"}
+EXPECTED_DASHBOARDS = {
+    "overview",
+    "drives",
+    "charges",
+    "states",
+    "vampire-drain",
+    "battery-health",
+    "charging-stats",
+}
 DS_PLACEHOLDER = "xpeng-postgres"
 DASHBOARD_PANEL_TYPES = {"stat", "timeseries", "table"}
 

@@ -39,6 +39,9 @@ class VehicleStatus:
     is_climate_on: bool | None = None  # None = not reported (unknown)
     climate_temp: float | None = None
     latitude: float | None = None
+    longitude: float | None = None
+    gcj02_latitude: float | None = None
+    gcj02_longitude: float | None = None
     # Tire pressure (FL/FR/RL/RR) — unverified: unit and verb semantics are
     # unknown, so values are carried raw with no conversion or unit claim.
     # None = not reported (unknown), distinct from a reported 0.
@@ -46,7 +49,17 @@ class VehicleStatus:
     tire_fr: float | None = None
     tire_rl: float | None = None
     tire_rr: float | None = None
-    longitude: float | None = None
+    # Extended telemetry — None means not reported (unknown), never fabricated.
+    total_mileage: float | None = None
+    cabin_temp: float | None = None
+    charge_power_kw: float | None = None
+    charge_voltage: float | None = None
+    charge_current: float | None = None
+    charge_minutes_remaining: int | None = None
+    trunk_open: bool | None = None
+    doors_open: bool | None = None
+    windows_open: bool | None = None
+    sentry_mode: bool | None = None
     last_update: float | None = None
     raw: dict = field(default_factory=dict)
 

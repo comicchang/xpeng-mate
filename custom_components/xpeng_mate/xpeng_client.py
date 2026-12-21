@@ -26,7 +26,15 @@ from .car_link import EXPECT_TARGET, CarLink, CommandResult
 from .control_gate import ControlGate
 from .models import TokenStore, VehicleStatus, XPengAPIError
 from .status_merge import merge_status
-from .transport import NoVerifiedTransportError, RequestTransport
+from .transport import (
+    NoVerifiedTransportError,
+    RequestTransport,
+    _cabin_temp,
+    _nonneg_float,
+    _nonneg_int,
+    _strict_bool_01,
+    extract_raw_telemetry,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -383,6 +391,37 @@ class XPengClient:
             if "longitude" in data
             else (data["lng"] if "lng" in data else data.get("lon"))
         )
+        vs.gcj02_latitude = data.get("gcj02_latitude")
+        vs.gcj02_longitude = data.get("gcj02_longitude")
+
+        # Extended telemetry — accept flat keys from SqliteBridgeTransport or
+        # nested raw st=19 payload; strictly fail-closed on unknown / -1.
+        raw_telemetry = extract_raw_telemetry(data)
+
+        def _num_field(key: str, parser: Any) -> Any:
+            if key in data:
+                return parser(data[key])
+            return raw_telemetry.get(key)
+
+        def _bool_field(key: str) -> bool | None:
+            if key in data:
+                val = data[key]
+                if isinstance(val, bool):
+                    return val
+                return _strict_bool_01(val)
+            val = raw_telemetry.get(key)
+            return val if isinstance(val, bool) else None
+
+        vs.total_mileage = _num_field("total_mileage", _nonneg_float)
+        vs.cabin_temp = _num_field("cabin_temp", _cabin_temp)
+        vs.charge_power_kw = _num_field("charge_power_kw", _nonneg_float)
+        vs.charge_voltage = _num_field("charge_voltage", _nonneg_float)
+        vs.charge_current = _num_field("charge_current", _nonneg_float)
+        vs.charge_minutes_remaining = _num_field("charge_minutes_remaining", _nonneg_int)
+        vs.trunk_open = _bool_field("trunk_open")
+        vs.doors_open = _bool_field("doors_open")
+        vs.windows_open = _bool_field("windows_open")
+        vs.sentry_mode = _bool_field("sentry_mode")
 
         return vs
 

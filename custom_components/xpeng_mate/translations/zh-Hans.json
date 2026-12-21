@@ -30,6 +30,23 @@
       },
       "is_plugged_in": {
         "name": "已插枪"
+      },
+      "trunk_open": {
+        "name": "后备箱"
+      },
+      "doors_open": {
+        "name": "车门"
+      },
+      "windows_open": {
+        "name": "车窗"
+      },
+      "sentry_mode": {
+        "name": "哨兵模式"
+      }
+    },
+    "device_tracker": {
+      "vehicle_tracker": {
+        "name": "车辆位置追踪"
       }
     },
     "climate": {
@@ -59,6 +76,18 @@
       },
       "location": {
         "name": "位置"
+      },
+      "odometer": {
+        "name": "总里程"
+      },
+      "cabin_temperature": {
+        "name": "车内温度"
+      },
+      "charge_power": {
+        "name": "充电功率"
+      },
+      "charge_time_remaining": {
+        "name": "剩余充电时间"
       }
     }
   },

@@ -11,7 +11,9 @@ wire-verified control routes, signer, and device-window validation.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import math
 import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
@@ -20,6 +22,173 @@ from typing import Protocol, runtime_checkable
 _LOGGER = logging.getLogger(__name__)
 
 _STATUS_PATH = "/xp-cs-app-boot/app/vehicle/status"
+
+_DOOR_AJAR_KEYS = (
+    "driver_door_ajar_st",
+    "passenger_door_ajar_st",
+    "rear_left_door_ajar_st",
+    "rear_right_door_ajar_st",
+)
+_WINDOW_POSITION_KEYS = (
+    "front_left_window_position",
+    "front_right_window_position",
+    "rear_left_window_position",
+    "rear_right_window_position",
+)
+
+
+def _is_finite_number(value: object) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(float(value))
+    )
+
+
+def _nonneg_float(value: object) -> float | None:
+    if not _is_finite_number(value):
+        return None
+    num = float(value)  # type: ignore[arg-type]
+    return num if num >= 0 else None
+
+
+def _nonneg_int(value: object) -> int | None:
+    if not _is_finite_number(value):
+        return None
+    num = float(value)  # type: ignore[arg-type]
+    if num < 0 or not num.is_integer():
+        return None
+    return int(num)
+
+
+def _cabin_temp(value: object) -> float | None:
+    if not _is_finite_number(value):
+        return None
+    num = float(value)  # type: ignore[arg-type]
+    return None if num == -1 else num
+
+
+def _strict_bool_01(value: object) -> bool | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+    return None
+
+
+def _any_door_open(door: Mapping[str, object]) -> bool | None:
+    states = [s for key in _DOOR_AJAR_KEYS if (s := _strict_bool_01(door.get(key))) is not None]
+    if not states:
+        return None
+    return any(states)
+
+
+def _any_window_open(window: Mapping[str, object]) -> bool | None:
+    """Return True if any reported window is below 100% closed.
+
+    Live XPeng telemetry encodes window position as percent closed:
+    ``100`` = fully closed, ``0..99`` = open/ajar, and out-of-range
+    sentinels (``< 0`` or ``> 100``, e.g. ``255``) are ignored.
+    """
+    vals = [
+        v
+        for key in _WINDOW_POSITION_KEYS
+        if (v := _nonneg_float(window.get(key))) is not None and v <= 100.0
+    ]
+    if not vals:
+        return None
+    return any(v < 100.0 for v in vals)
+
+
+def _trunk_open_state(door: Mapping[str, object]) -> bool | None:
+    """Resolve trunk open state from ``trunk_ajar_st`` or ``trunk_ajar_st_new``.
+
+    Legacy ``trunk_ajar_st`` uses ``0`` = closed, ``1`` = open.
+    Newer ``trunk_ajar_st_new`` (observed on live F30) uses ``1`` = closed,
+    ``2`` = open, ``0`` = unknown.
+    """
+    legacy = _strict_bool_01(door.get("trunk_ajar_st"))
+    if legacy is not None:
+        return legacy
+    new_val = door.get("trunk_ajar_st_new")
+    if isinstance(new_val, bool) or not isinstance(new_val, int):
+        return None
+    if new_val == 1:
+        return False
+    if new_val == 2:
+        return True
+    return None
+
+
+def _sentry_mode_enabled(value: object) -> bool | None:
+    if not _is_finite_number(value):
+        return None
+    num = float(value)  # type: ignore[arg-type]
+    if num < 0:
+        return None
+    return num > 0
+
+
+def extract_raw_telemetry(raw: Mapping[str, object]) -> dict[str, object]:
+    """Extract optional fail-closed telemetry fields from a raw ``st=19`` payload."""
+    out: dict[str, object] = {}
+    inst = raw.get("instant") if isinstance(raw.get("instant"), Mapping) else raw
+    inter = raw.get("interval") if isinstance(raw.get("interval"), Mapping) else {}
+
+    odo = inst.get("odometer") if isinstance(inst.get("odometer"), Mapping) else {}
+    chg = inst.get("charge") if isinstance(inst.get("charge"), Mapping) else {}
+    hvac = inst.get("hvac") if isinstance(inst.get("hvac"), Mapping) else {}
+    door = inst.get("door") if isinstance(inst.get("door"), Mapping) else {}
+    win = inst.get("window") if isinstance(inst.get("window"), Mapping) else {}
+    ext = inst.get("ext") if isinstance(inst.get("ext"), Mapping) else {}
+    inter_chg = inter.get("charge") if isinstance(inter.get("charge"), Mapping) else {}
+
+    mileage = _nonneg_float(odo.get("total_mileage"))
+    if mileage is not None:
+        out["total_mileage"] = mileage
+
+    cabin = _cabin_temp(hvac.get("hvac_inner_temp"))
+    if cabin is not None:
+        out["cabin_temp"] = cabin
+
+    power_kw = _nonneg_float(inter_chg.get("power"))
+    if power_kw is None:
+        power_kw = _nonneg_float(inter_chg.get("charge_rate"))
+    if power_kw is not None:
+        out["charge_power_kw"] = power_kw
+
+    voltage = _nonneg_float(inter_chg.get("voltage"))
+    if voltage is not None:
+        out["charge_voltage"] = voltage
+
+    current = _nonneg_float(inter_chg.get("electricity"))
+    if current is not None:
+        out["charge_current"] = current
+
+    minutes_rem = _nonneg_int(chg.get("time_to_complete_charge_min"))
+    if minutes_rem is not None:
+        out["charge_minutes_remaining"] = minutes_rem
+
+    trunk_open = _trunk_open_state(door)
+    if trunk_open is not None:
+        out["trunk_open"] = trunk_open
+
+    doors_open = _any_door_open(door)
+    if doors_open is not None:
+        out["doors_open"] = doors_open
+
+    windows_open = _any_window_open(win)
+    if windows_open is not None:
+        out["windows_open"] = windows_open
+
+    sentry = _sentry_mode_enabled(ext.get("sentinel_mode_sensitivity"))
+    if sentry is not None:
+        out["sentry_mode"] = sentry
+
+    return out
 
 
 class NoVerifiedTransportError(RuntimeError):
@@ -124,6 +293,7 @@ class SqliteBridgeTransport:
                     "tire_rr",
                     "latitude",
                     "longitude",
+                    "raw_json",
                 )
                 if c in cols
             ]
@@ -164,6 +334,43 @@ class SqliteBridgeTransport:
                 out["latitude"] = row["latitude"]
             if "longitude" in keys and row["longitude"] is not None:
                 out["longitude"] = row["longitude"]
+            if "total_mileage" in keys and row["total_mileage"] is not None:
+                col_mileage = _nonneg_float(row["total_mileage"])
+                if col_mileage is not None:
+                    out["total_mileage"] = col_mileage
+            if "raw_json" in keys and row["raw_json"]:
+                try:
+                    raw = json.loads(row["raw_json"])
+                except (TypeError, ValueError):
+                    raw = None
+                if isinstance(raw, dict):
+                    inst = raw.get("instant") if isinstance(raw.get("instant"), dict) else raw
+                    chg = inst.get("charge") if isinstance(inst.get("charge"), dict) else {}
+                    hvac = inst.get("hvac") if isinstance(inst.get("hvac"), dict) else {}
+                    gun = chg.get("charge_gun_status")
+                    if isinstance(gun, (int, float)) and not isinstance(gun, bool):
+                        out["plugStatus"] = 1 if gun > 0 else 0
+                    hvac_temp = hvac.get("hvac_temp")
+                    if isinstance(hvac_temp, (int, float)) and not isinstance(hvac_temp, bool):
+                        out["acTemperature"] = float(hvac_temp)
+                    inter = raw.get("interval") if isinstance(raw.get("interval"), dict) else {}
+                    drv = inter.get("drive") if isinstance(inter.get("drive"), dict) else {}
+                    glat = drv.get("latitude")
+                    glon = drv.get("longitude")
+                    if (
+                        drv.get("coordType") == 2
+                        and drv.get("coordValid") != 0
+                        and isinstance(glat, (int, float))
+                        and isinstance(glon, (int, float))
+                        and not isinstance(glat, bool)
+                        and not isinstance(glon, bool)
+                        and (glat != 0 or glon != 0)
+                    ):
+                        out["gcj02_latitude"] = round(float(glat), 6)
+                        out["gcj02_longitude"] = round(float(glon), 6)
+                    for key, value in extract_raw_telemetry(raw).items():
+                        if key not in out:
+                            out[key] = value
             return out
         except sqlite3.Error as exc:
             _LOGGER.warning("SqliteBridgeTransport read failed: %s", exc)

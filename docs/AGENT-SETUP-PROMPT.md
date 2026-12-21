@@ -25,10 +25,11 @@
    - **iOS**：`"format": "ios"`（18 键字典序 + 尾部 `tz`）；
    - **Android**：`"format": "android"`（20 键 `di..gp` 原生序，**不带尾部 `tz`**；若实网报 `invalid XP-Client` 优先检查键集与是否多余 `tz`）。
 6. **`XPENG_APP_NAME`（`XP-Brand`）与双端密钥隔离**：Android 与 iOS 的 `app_id`/`app_secret` 不可混用，`XP-Brand` 参与 HMAC 签名需与包内运行时值一致（如 `xiaopeng` vs `XPENG`）。
-7. **Android 新版离线提取边界与 TEE 密钥长度**：
+7. **Android 新版离线提取边界、现取 TEE 密钥池与 `device_id` 强绑定**：
    - 动态定位实际安装包名（如 `com.xiaopeng.mycarinfo`），不写死单一旧包名；
-   - `xpengmate.authz.SecretKeyPool` 仅接受 **16 字节** AES-128-GCM 密钥；若 Android `mmkv/tee` 解出 **32 字节** 密钥，先留空走单阶段签名验证，勿强塞；
-   - 若新版 Android 无软件双写池（缺 `XP_TOKEN_INSTANCE`）、`tee` 中 token 为 AndroidKeyStore 硬件包络密文、`shared_prefs` 全加密或 APK 经 VMP 加固（`likely_packed: true` 且候选为空），立即 fail-closed 停手并提示优先走 **iOS 未加密本地备份路线**。
+   - **无需从手机硬件 TEE 提取密钥池**：即使 `mmkv/tee` 中的 `XmartV1LocalKey0..9` 是 AndroidKeyStore 包装后的 32B 密文，`XPENG_TEE_KEYS_JSON` 可直接留空——运行时 `xpengmate live-poll` 会通过 `POST https://apps.xiaopeng.com/biz/v5/secure/teeIndiv4App` 按 `deviceId` 现取最新 10×16B 密钥池（不可缓存，信封不带 `tee_id` 段）；
+   - **`device_id` 强绑定排障**：Android 端签发 token 绑定的是 `shared_prefs/device_id.xml.xml` 中的 32 位 hex `device_id`，而非 `files/INSTALLATION`。若 `XPENG_DEVICE_ID` 错配，真实有效 token 也会返回 `12010104`（对齐后会变为正常 `200` 或短时过期 `12010101`，随后可用 90 天 `refreshToken` 调 `/sso/app/v3/token/refresh` 自动续期）；
+   - 长期自托管运行推荐为车辆授权独立**副账号（共享钥匙）**，避免与主力手机单会话互踢；更多实测与 Home Assistant 部署排障详见 [docs/DEPLOYMENT-LESSONS.md](DEPLOYMENT-LESSONS.md)。
 
 ### B. 防鬼打墙（Anti-Loop）硬纪律
 1. **先花 1 秒验前置条件，再做耗时操作**：执行前先核对设备连接、备份完整性、目标文件/应用就绪状态，禁止在前提未就绪（如设备未连、文件不存在或应用处于静默/未登录状态）下反复空跑重扫描。

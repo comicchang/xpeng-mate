@@ -26,6 +26,11 @@ PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
     Platform.BINARY_SENSOR,
     Platform.SWITCH,
+    *(
+        [Platform.DEVICE_TRACKER]
+        if hasattr(Platform, "DEVICE_TRACKER")
+        else []
+    ),
 ]
 
 _CONTROL_SERVICES: tuple[str, ...] = (

@@ -21,7 +21,7 @@
 
 > **Unofficial open-source project** (MIT License). Not affiliated with or endorsed by XPeng Motors. Use strictly with vehicles and accounts you own.
 
-Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture.md) · [Agent Setup Prompt](docs/AGENT-SETUP-PROMPT.md) · [Mobile Protocol Research](docs/research/README.md) · [Extract from APK/IPA](docs/research/extract-from-package.md) · [Extraction Scripts](scripts/extract/README.md) · [Mijia Bridge (zh)](docs/mijia-bridge.md) · [Device-Window Runbook (zh)](docs/DEVICE-WINDOW-RUNBOOK.md) · [Sanitization Policy (zh)](docs/SANITIZATION.md) · [Roadmap (zh)](ROADMAP.md) · [Changelog (zh)](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [NOTICE](NOTICE)
+Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture.md) · [Agent Setup Prompt](docs/AGENT-SETUP-PROMPT.md) · [Deployment & Live Lessons (zh)](docs/DEPLOYMENT-LESSONS.md) · [Mobile Protocol Research](docs/research/README.md) · [Extract from APK/IPA](docs/research/extract-from-package.md) · [Extraction Scripts](scripts/extract/README.md) · [Mijia Bridge (zh)](docs/mijia-bridge.md) · [Device-Window Runbook (zh)](docs/DEVICE-WINDOW-RUNBOOK.md) · [Sanitization Policy (zh)](docs/SANITIZATION.md) · [Roadmap (zh)](ROADMAP.md) · [Changelog (zh)](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [NOTICE](NOTICE)
 
 ---
 
@@ -31,7 +31,10 @@ Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture
 - **Built-In Lightweight Web Dashboard & Offline SVG Reports**:
   - `xpengmate serve` (and `docker compose --profile web`): zero-dependency read-only HTTP dashboard bound to `127.0.0.1:8080` by default (override via `XPENG_BIND_ADDR`), serving `/`, `/api/status`, and `/healthz`; pass `--redact` to omit VIN, license plate, and coordinates from `/api/status`.
   - `xpengmate html`: single-file air-gap HTML report with inline SVG charts (zero external CDN/fonts/scripts), including **4-corner tire pressure trends**, **charging power/SoC curves**, and an **offline SVG trip route map**.
-- **One-Command Docker Compose + Grafana Stack**: Multi-stage `Dockerfile`, `docker-compose.yml`, 4 pre-built Grafana dashboards (Overview, Drives, Charges, States & Tire Pressures), PostgreSQL datasource provisioning, and idempotent SQLite-to-PostgreSQL sync (`xpengmate sync-pg` / `scripts/grafana_pg_sync.py`).
+- **One-Command Docker Compose + Grafana Stack**: Multi-stage `Dockerfile`, `docker-compose.yml`, **7 pre-built Grafana dashboards** (Overview, Drives, Charges, States & Tire Pressures, Vampire Drain, Battery Health & Monthly Mileage, Charging Stats & Cost), PostgreSQL datasource provisioning, and idempotent SQLite-to-PostgreSQL sync (`xpengmate sync-pg` / `scripts/grafana_pg_sync.py`).
+- **Live Cloud Telemetry & TeslaMate-Grade Analytics**:
+  - `xpengmate live-poll --loop`: fetches ephemeral TEE key pools on demand (`/biz/v5/secure/teeIndiv4App`), auto-rotates expiring tokens atomically (`0600`), polls live full-vehicle telemetry over TLS MQTT (`service_type=19`), adapts polling cadence (`60s` driving/charging ↔ `600–900s` idle), and automatically segments drives, charging sessions/curves, and geofence TOU electricity costs.
+  - `xpengmate analytics` & `xpengmate ha-dashboard`: computes vampire drain (with sentry correlation), projected 100% range degradation, monthly mileage, and charging cost rollups, and exports a ready-to-use 23-entity Home Assistant Lovelace V2 cockpit dashboard.
 - **Smart Collector Daemon (`daemon`)**:
   - `--auto-refresh`: rotates expired tokens via `TokenRefresher` / `decide_refresh_failure` and atomically persists `0600` JSON or Vault (keeps 90-day refresh tokens alive across transient network drops); **requires an injected refresh transport and fails closed when none is wired**.
   - `--sampler-interval`: Adaptive polling via `SamplingPolicy` (faster while charging, relaxed while idle, jittered per VIN).

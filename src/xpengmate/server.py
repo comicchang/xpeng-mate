@@ -86,6 +86,61 @@ def _redact_vin(vin: Any) -> Any:
     return f"{vin[:4]}***{vin[-4:]}"
 
 
+def _load_teslamate_summary_fn() -> Any:
+    """Lazily load ``build_teslamate_summary`` if available."""
+    for mod_name in (".analytics_ext", ".stats", ".analytics"):
+        try:
+            import importlib
+            mod = importlib.import_module(mod_name, package=__package__)
+            fn = getattr(mod, "build_teslamate_summary", None)
+            if callable(fn):
+                return fn
+        except ImportError:
+            continue
+    return None
+
+
+_SENSITIVE_ANALYTICS_KEYS = frozenset({
+    "plate_no",
+    "plate",
+    "latitude",
+    "longitude",
+    "lat",
+    "lon",
+    "lng",
+})
+
+
+def _redact_analytics(
+    obj: Any,
+    raw_vin: str,
+    masked_vin: Any,
+    raw_plate: Optional[str] = None,
+) -> Any:
+    """Recursively strip VIN, plate numbers and coordinates from analytics data."""
+    if isinstance(obj, dict):
+        cleaned: Dict[str, Any] = {}
+        for key, value in obj.items():
+            kl = key.lower()
+            if kl in _SENSITIVE_ANALYTICS_KEYS:
+                cleaned[key] = None
+            elif kl == "vin" and isinstance(value, str):
+                cleaned[key] = masked_vin if value == raw_vin else _redact_vin(value)
+            else:
+                cleaned[key] = _redact_analytics(value, raw_vin, masked_vin, raw_plate)
+        return cleaned
+    if isinstance(obj, list):
+        return [_redact_analytics(item, raw_vin, masked_vin, raw_plate) for item in obj]
+    if isinstance(obj, str):
+        text = obj
+        if raw_vin and raw_vin in text:
+            text = text.replace(raw_vin, str(masked_vin))
+        if raw_plate and raw_plate in text:
+            text = text.replace(raw_plate, "***")
+        return text
+    return obj
+
+
 def build_status_payload(db_path: Path, *, redact: bool = False) -> Dict[str, Any]:
     """Build the read-only ``/api/status`` JSON payload from ``db_path``."""
     exists = db_path.exists()
@@ -102,11 +157,14 @@ def build_status_payload(db_path: Path, *, redact: bool = False) -> Dict[str, An
     if not exists:
         return payload
 
+    summary_fn = _load_teslamate_summary_fn()
     db = Database(db_path, read_only=True)
     try:
         vehicles_out: List[Dict[str, Any]] = []
         for v in db.vehicles():
             vin = v["vin"]
+            raw_plate = _row_field(v, "plate_no")
+            masked_vin = _redact_vin(vin)
             code = _row_field(v, "vehicle_type_code")
             name = _row_field(v, "vehicle_type_name")
             latest = db.latest_state(vin)
@@ -133,15 +191,32 @@ def build_status_payload(db_path: Path, *, redact: bool = False) -> Dict[str, An
                         "unit": UNKNOWN_UNIT,
                     },
                 }
-            vehicles_out.append({
-                "vin": _redact_vin(vin) if redact else vin,
-                "plate_no": None if redact else _row_field(v, "plate_no"),
+            entry: Dict[str, Any] = {
+                "vin": masked_vin if redact else vin,
+                "plate_no": None if redact else raw_plate,
                 "vehicle_type_code": code,
                 "vehicle_type_name": name,
                 "model_label": vehicle_model_label(code, name),
                 "counts": db.stats(vin),
                 "latest_state": state_out,
-            })
+            }
+            if summary_fn is not None:
+                try:
+                    analytics = summary_fn(db, vin=vin)
+                except Exception:
+                    analytics = None
+                if analytics:
+                    entry["analytics"] = (
+                        _redact_analytics(
+                            analytics,
+                            vin,
+                            masked_vin,
+                            raw_plate if isinstance(raw_plate, str) else None,
+                        )
+                        if redact
+                        else analytics
+                    )
+            vehicles_out.append(entry)
         payload["vehicles"] = vehicles_out
     finally:
         db.close()

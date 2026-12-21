@@ -55,7 +55,7 @@ import math
 from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
-from typing import Any, Dict, Mapping, Tuple
+from typing import Any, Dict, Iterable, Mapping, Optional, Tuple, TypeVar
 
 #: Sentinel expectation: numeric field must be non-zero.
 EXPECT_NONZERO = "nonzero"
@@ -132,6 +132,9 @@ class CommandDef:
     #: ``confirm_fields``, where the first receipt is terminal).
     confirm_expect: Mapping[str, object] = field(
         default_factory=lambda: MappingProxyType({}))
+    #: Optional ``remoteCapabilities`` flag names that gate this command on
+    #: hardware-varying models. Empty means universally applicable.
+    capability_keys: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.confirm_expect, MappingProxyType):
@@ -142,7 +145,8 @@ class CommandDef:
     def __hash__(self) -> int:
         return hash((self.id, self.mutating, self.confirm_fields,
                      self.transport,
-                     tuple(sorted(self.confirm_expect.items()))))
+                     tuple(sorted(self.confirm_expect.items())),
+                     self.capability_keys))
 
 
 def _expect(**kw: object) -> Mapping[str, object]:
@@ -320,6 +324,7 @@ class MqttCommandSpec:
     msg_content: Mapping[str, Any]
     mutating: bool = True
     confirm_field: Optional[str] = None
+    capability_keys: Tuple[str, ...] = ()
 
 
 #: Read-only full status trigger via MQTT (no vehicle wake-up required).
@@ -402,3 +407,55 @@ def set_sentinel_sensitivity_mqtt(level: int) -> MqttCommandSpec:
         mutating=True,
         confirm_field="instant.ext.sentinel_mode_sensitivity",
     )
+
+
+_CmdT = TypeVar("_CmdT", CommandDef, MqttCommandSpec)
+
+
+def filter_commands_by_capabilities(
+    capabilities: Any,
+    commands: Optional[Iterable[_CmdT]] = None,
+    *,
+    include_unknown: bool = True,
+) -> Tuple[Any, ...]:
+    """Filter commands by per-vehicle hardware capabilities.
+
+    ``capabilities`` may be a :class:`~xpengmate.models.VehicleCapabilities`
+    instance or a plain ``Mapping[str, bool]``. Commands that declare no
+    ``capability_keys`` are always kept; commands whose declared keys are
+    explicitly ``False`` are excluded so UIs/services do not expose dead
+    controls on hardware that lacks them. When a declared key is absent from
+    ``capabilities``, ``include_unknown`` decides whether to keep it (default
+    ``True`` so partial capability payloads do not hide working commands).
+    """
+    seq = tuple(all_commands() if commands is None else commands)
+    if capabilities is None:
+        return seq
+
+    def _lookup(key: str) -> Optional[bool]:
+        if hasattr(capabilities, "supports") and callable(capabilities.supports):
+            return capabilities.supports(key)
+        if isinstance(capabilities, Mapping):
+            if key in capabilities:
+                val = capabilities[key]
+                return bool(val) if val is not None else None
+            norm = "".join(ch for ch in key.strip().lower() if ch.isalnum())
+            for k, v in capabilities.items():
+                if "".join(ch for ch in str(k).strip().lower() if ch.isalnum()) == norm:
+                    return bool(v) if v is not None else None
+        return None
+
+    out = []
+    for cmd in seq:
+        req_keys = getattr(cmd, "capability_keys", ()) or ()
+        if not req_keys:
+            out.append(cmd)
+            continue
+        verdicts = [_lookup(k) for k in req_keys]
+        if any(v is True for v in verdicts):
+            out.append(cmd)
+        elif all(v is False for v in verdicts):
+            continue
+        elif include_unknown and any(v is None for v in verdicts):
+            out.append(cmd)
+    return tuple(out)

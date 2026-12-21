@@ -131,11 +131,11 @@ class TestCanonicalOrdering(unittest.TestCase):
         # NSCaseInsensitiveSearch would order 'a' before 'B'. The real
         # comparator is NSAnchoredSearch (8) / Collections.sort, both literal.
         self.assertEqual(sorted_key_value_string({"B": "2", "a": "1"}),
-                         "B=2;a=1")
+                         "B=2&a=1")
 
-    def test_separator_is_semicolon(self):
+    def test_separator_is_ampersand(self):
         self.assertEqual(sorted_key_value_string({"a": "1", "b": "2"}),
-                         "a=1;b=2")
+                         "a=1&b=2")
 
     def test_empty(self):
         self.assertEqual(sorted_key_value_string({}), "")
@@ -410,10 +410,15 @@ class TestClientInfo(unittest.TestCase):
         self.assertEqual(client, _FIXED_CLIENT_INFO)
         self.assertEqual(
             result.content,
-            "GET&XP-CLIENT=" + _FIXED_CLIENT_INFO + ";XP-UID=7;ver=1&")
-        self.assertEqual(
-            result.headers["XP-Signature"],
-            "0d81e539d229fd6cd5578cfa40f93321c69fde96f0a4d7cfb44f8197708af7e3")
+            "GET&XP-CLIENT=" + _FIXED_CLIENT_INFO + "&XP-UID=7&ver=1&")
+        import hashlib, hmac
+
+        expected_sig = hmac.new(
+            b"SECRET-FOR-FIXED-SIGNATURE",
+            result.content.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertEqual(result.headers["XP-Signature"], expected_sig)
 
     def test_root_flag_toggles_cr(self):
         plain = ClientInfoBuilder(DeviceProfile(device_id="D")).build(0)

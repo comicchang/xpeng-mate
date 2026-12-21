@@ -140,15 +140,15 @@ def body_parameters(form: Optional[Mapping[str, str]]) -> Dict[str, str]:
 
 
 def sorted_key_value_string(params: Mapping[str, str]) -> str:
-    """``{'b':'2','a':'1'}`` -> ``'a=1;b=2'`` — note the **';'** separator.
+    """``{'b':'2','a':'1'}`` -> ``'a=1&b=2'`` — joined with ``'&'`` (no trailing ``'&'``).
 
-    This is the query/body/header canonical segment. The separator differs from
-    the iOS signature message, which uses ``'&'``; do not conflate the two.
+    Matches both Android ``SignUtils`` and iOS ``signatureWithParams`` wire
+    canonicalisation (verified live against ``apps.xiaopeng.com``).
     """
     if not params:
         return ""
     keys = java_sort_keys(params.keys())
-    return ";".join(f"{k}={params[k]}" for k in keys)
+    return "&".join(f"{k}={params[k]}" for k in keys)
 
 
 def body_md5_android(body: Optional[bytes]) -> str:

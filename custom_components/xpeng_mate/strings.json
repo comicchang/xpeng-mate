@@ -30,6 +30,23 @@
       },
       "is_plugged_in": {
         "name": "Plugged in"
+      },
+      "trunk_open": {
+        "name": "Trunk"
+      },
+      "doors_open": {
+        "name": "Doors"
+      },
+      "windows_open": {
+        "name": "Windows"
+      },
+      "sentry_mode": {
+        "name": "Sentry mode"
+      }
+    },
+    "device_tracker": {
+      "vehicle_tracker": {
+        "name": "Vehicle tracker"
       }
     },
     "climate": {
@@ -59,6 +76,18 @@
       },
       "location": {
         "name": "Location"
+      },
+      "odometer": {
+        "name": "Odometer"
+      },
+      "cabin_temperature": {
+        "name": "Cabin temperature"
+      },
+      "charge_power": {
+        "name": "Charge power"
+      },
+      "charge_time_remaining": {
+        "name": "Charge time remaining"
       }
     }
   },

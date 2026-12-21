@@ -549,3 +549,66 @@ def decrypt_authorization(header_value: str, pool: SecretKeyPool,
     plaintext = gcm_decrypt(key, fields["iv"], fields["ciphertext"])
     nonce_len = fields["nonce_length"]
     return plaintext[nonce_len:].decode("utf-8", "replace")
+
+
+def _strip_pkcs7(data: bytes) -> bytes:
+    if not data:
+        return data
+    pad = data[-1]
+    if 1 <= pad <= 16 and data.endswith(bytes([pad]) * pad):
+        return data[:-pad]
+    return data
+
+
+def unwrap_envelope(b64_value: str, pool: SecretKeyPool) -> bytes:
+    """Decrypt a server-returned ``XA`` response envelope (version 1 or 2).
+
+    Server token-refresh and login responses wrap payloads in a ``XA`` envelope
+    using the request's ephemeral key pool with ``version=1`` (no ``teeId``
+    prefix) and PKCS#7 padding over ``<nonce><payload>``.
+    """
+    from .crypto import gcm_decrypt
+
+    raw = b64d(b64_value)
+    if len(raw) < 20:
+        raise DecryptionError(f"response envelope too short ({len(raw)} bytes)")
+    magic = raw[:2]
+    if magic != b"XA":
+        raise DecryptionError(f"unexpected response envelope magic {magic!r}")
+    version = raw[2]
+    if version not in (1, 2):
+        raise DecryptionError(f"unsupported response envelope version {version}")
+    key_index = raw[3]
+    if not 0 <= key_index < len(pool):
+        raise DecryptionError(
+            f"response envelope key_index {key_index} outside pool of {len(pool)}"
+        )
+    dev_len = raw[4]
+    pos = 5 + dev_len
+    if pos + 10 > len(raw):
+        raise DecryptionError("truncated response envelope header")
+    nonce_len = raw[pos]
+    pos += 1 + 8  # nonce_len + 8B big-endian timestamp
+    iv_len = raw[pos]
+    pos += 1
+    if pos + iv_len + GCM_TAG_LENGTH > len(raw):
+        raise DecryptionError("truncated response envelope IV/ciphertext")
+    iv = raw[pos:pos + iv_len]
+    ciphertext = raw[pos + iv_len:]
+    plaintext = gcm_decrypt(pool[key_index], iv, ciphertext)
+    unpadded = _strip_pkcs7(plaintext)
+    if len(unpadded) < nonce_len:
+        raise DecryptionError("response envelope plaintext shorter than nonce")
+    return unpadded[nonce_len:]
+
+
+def unwrap_jwt(b64_value: str, pool: SecretKeyPool) -> str:
+    """Unwrap a server-returned ``XA`` envelope carrying a JWT string."""
+    payload = unwrap_envelope(b64_value, pool)
+    try:
+        token = payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise DecryptionError("unwrapped token is not valid UTF-8") from exc
+    if not token.startswith("eyJ"):
+        raise DecryptionError("unwrapped payload does not look like a JWT")
+    return token

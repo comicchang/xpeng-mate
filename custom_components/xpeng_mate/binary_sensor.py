@@ -35,6 +35,10 @@ async def async_setup_entry(
             XPengIsLocked(coordinator, entry),
             XPengIsCharging(coordinator, entry),
             XPengIsPluggedIn(coordinator, entry),
+            XPengTrunkOpen(coordinator, entry),
+            XPengDoorsOpen(coordinator, entry),
+            XPengWindowsOpen(coordinator, entry),
+            XPengSentryMode(coordinator, entry),
         ]
     )
 
@@ -105,3 +109,59 @@ class XPengIsPluggedIn(XPengBinaryBase):
     def is_on(self) -> bool | None:
         """None (unknown) until the vehicle reports its plug state."""
         return self.data.is_plugged_in
+
+
+class XPengTrunkOpen(XPengBinaryBase):
+    """Whether the trunk is open."""
+
+    _attr_device_class = BinarySensorDeviceClass.OPENING
+    _attr_icon = "mdi:car-back"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "trunk_open")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.data.trunk_open
+
+
+class XPengDoorsOpen(XPengBinaryBase):
+    """Whether any vehicle door is open."""
+
+    _attr_device_class = BinarySensorDeviceClass.DOOR
+    _attr_icon = "mdi:car-door"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "doors_open")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.data.doors_open
+
+
+class XPengWindowsOpen(XPengBinaryBase):
+    """Whether any vehicle window is open."""
+
+    _attr_device_class = BinarySensorDeviceClass.WINDOW
+    _attr_icon = "mdi:window-open-variant"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "windows_open")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.data.windows_open
+
+
+class XPengSentryMode(XPengBinaryBase):
+    """Whether sentry mode is active."""
+
+    _attr_device_class = BinarySensorDeviceClass.SAFETY
+    _attr_icon = "mdi:shield-car"
+
+    def __init__(self, coordinator: Any, entry: ConfigEntry) -> None:
+        super().__init__(coordinator, entry, "sentry_mode")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.data.sentry_mode

@@ -56,6 +56,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import re
 import sqlite3
 import sys
 import time
@@ -66,6 +68,8 @@ from . import __version__, crypto, endpoints as E
 from .auth import load_credentials
 from .clientinfo import DeviceProfile, load_client_profile
 from .constants import CA_BUNDLE_ENV, EXTRA_HEADERS_ENV, WIDGET_BASE_ENV
+from .models import UNKNOWN_UNIT
+from .vehicle_models import vehicle_model_label
 from .credentials import (CREDENTIAL_FIELDS, PLACEHOLDER_MARKERS,
                           REQUEST_REQUIRED_FIELDS, Credentials, blank_value,
                           merge_env, request_missing_fields)
@@ -1009,3 +1013,96 @@ def _network_check(
 
 def _skipped(name: str, reason: str) -> Dict[str, str]:
     return _check(name, SKIP, reason)
+
+
+#: Maximum length for a copy-paste GitHub Issue diagnostic report.
+ISSUE_REPORT_MAX_CHARS = 4000
+
+_RE_HOME_UNIX = re.compile(r"(/(?:Users|home)/)(?!<USER>)[^/\s'\"`]+")
+_RE_HOME_WIN = re.compile(r"([A-Za-z]:\\Users\\)(?!<USER>)[^\\\s'\"`]+")
+_RE_JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+_RE_VIN = re.compile(
+    r"\b(?=[A-HJ-NPR-Z0-9]{17}\b)(?=.*[A-HJ-NPR-Z])(?=.*[0-9])[A-HJ-NPR-Z0-9]{17}\b"
+)
+_RE_COORD = re.compile(
+    r"(?i)\b(lat(?:itude)?|lon(?:gitude)?)\s*([:=])\s*[\"']?-?\d{1,3}\.\d+[\"']?"
+)
+_RE_LONG_TOKEN = re.compile(r"(?<![A-Za-z0-9_<])[A-Za-z0-9+_-]{48,}={0,2}(?![A-Za-z0-9_>])")
+_RE_LONG_NUM = re.compile(r"\b\d{8,}\b")
+
+
+def double_redact_text(text: str) -> str:
+    """Idempotent second-pass redaction for shareable diagnostic reports.
+
+    Masks local home usernames, JWTs, 17-character VINs, quoted or bare
+    lat/lon coordinates, opaque 48+ char tokens, and 8+ digit numeric IDs.
+    Running this function twice yields identical output.
+    """
+    out = _RE_HOME_UNIX.sub(r"\1<USER>", text)
+    out = _RE_HOME_WIN.sub(r"\1<USER>", out)
+    out = _RE_JWT.sub("<JWT>", out)
+    out = _RE_COORD.sub(r"\1\2<COORD>", out)
+    out = _RE_VIN.sub("<VIN>", out)
+    out = _RE_LONG_TOKEN.sub("<TOKEN>", out)
+    out = _RE_LONG_NUM.sub("<NUM>", out)
+    return out
+
+
+def format_issue_report(
+    report: Mapping[str, Any],
+    *,
+    max_chars: int = ISSUE_REPORT_MAX_CHARS,
+) -> str:
+    """Render a compact, double-redacted Markdown diagnostic report (<=4000 chars).
+
+    Designed for pasting straight into a GitHub Issue: contains zero raw VINs,
+    tokens, UIDs, plates, coordinates, or local usernames, while preserving
+    environment versions, commercial model labels, check statuses, row counts,
+    and unit-confirmation markers.
+    """
+    summary = report.get("summary") or {}
+    lines: List[str] = [
+        "### XPengMate Diagnostic Snapshot (Redacted)",
+        "",
+        f"- **Version**: `xpengmate {report.get('xpengmate_version', '?')}` "
+        f"| **Python**: `{report.get('python_version', '?')}` "
+        f"| **OS**: `{platform.system()} {platform.machine()}`",
+        f"- **Healthy**: `{bool(report.get('healthy'))}` "
+        f"(`{summary.get('ok', 0)} ok / {summary.get('warn', 0)} warn / "
+        f"{summary.get('fail', 0)} fail / {summary.get('skip', 0)} skip`)",
+        f"- **Unit Status**: `{UNKNOWN_UNIT}` | **Network Probe**: `{bool(report.get('probe_network'))}`",
+    ]
+
+    vehicles = report.get("vehicles") or []
+    if vehicles:
+        lines.append("")
+        lines.append("#### Vehicles (VINs & plates omitted)")
+        for idx, v in enumerate(vehicles, start=1):
+            label = vehicle_model_label(
+                vehicle_type_name=v.get("vehicle_type_name")
+            ) or "unknown"
+            counts = v.get("row_counts") or {}
+            lines.append(
+                f"- Vehicle #{idx}: model=`{label}` | "
+                f"states={counts.get('states', 0)} "
+                f"trips={counts.get('trips', 0)} "
+                f"charging={counts.get('charging_sessions', 0)} "
+                f"energy={counts.get('energy_reports', 0)}"
+            )
+
+    lines.append("")
+    lines.append("#### Checks")
+    for chk in report.get("checks") or []:
+        name = chk.get("name", "?")
+        status = chk.get("status", "?")
+        detail = double_redact_text(str(chk.get("detail", "")))
+        if len(detail) > 180:
+            detail = detail[:177] + "..."
+        lines.append(f"- `[{status}]` **{name}**: {detail}")
+
+    rendered = double_redact_text("\n".join(lines))
+    limit = max(200, int(max_chars))
+    if len(rendered) <= limit:
+        return rendered
+    suffix = "\n...(truncated to fit issue report limit)"
+    return rendered[: limit - len(suffix)] + suffix

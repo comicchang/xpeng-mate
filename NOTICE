@@ -18,7 +18,7 @@ Copyright (c) 2026 XPengMate contributors
 本项目的产品形态（本地采集 + 自托管报表）受 TeslaMate 启发。TeslaMate 以 GNU AGPL-3.0 许可证发布。
 本项目未复制、改写、翻译或链接 TeslaMate 的任何源代码，全部实现均为独立编写。因此本项目不包含 TeslaMate 的代码。
 
-同一领域的参考项目 dale0525/XPeng（GitHub: dale0525/XPeng）为本项目提供了结构层面的借鉴：其手机客户端的指令注册表、命令回执三态（pending/success/failed/unconfirmed）与增量状态合并等组织方式，分别对应本项目的 src/xpengmate/car_commands.py 与 src/xpengmate/status_merge.py。上述结构按 MIT 许可证引用（作者于 2026-12-13 确认上游以 MIT 发布，上游 LICENSE 文件待补入，以上游仓库实际文件为准）；本项目的实现为独立编写，未复制、改写或翻译其源代码与文档，全部常量取自本项目既有代码。
+同一领域的参考项目 dale0525/XPeng（GitHub: dale0525/XPeng）为本项目提供了结构层面的借鉴：其手机客户端的指令注册表、命令回执三态（pending/success/failed/unconfirmed）、增量状态合并、车型能力解析与脱敏体检报告等组织方式，分别对应本项目的 src/xpengmate/car_commands.py、src/xpengmate/car_link.py、src/xpengmate/status_merge.py、src/xpengmate/models.py 与 src/xpengmate/doctor.py。上述结构按 MIT 许可证引用（上游已于 2026-12-20 在根目录正式发布 MIT LICENSE）；本项目的实现为独立编写，未复制、改写或翻译其源代码与文档，全部常量取自本项目既有代码。
 
 
 3. 第三方依赖

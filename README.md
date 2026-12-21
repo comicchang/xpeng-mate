@@ -21,7 +21,7 @@
 
 > **非官方开源项目**（MIT License），与小鹏汽车无任何隶属、授权或背书关系。仅限用于你本人拥有的车辆与账号，详见[免责声明](#免责声明)。
 
-文档导航：[核心库说明](docs/core.md) · [系统架构](docs/architecture.md) · [Agent 配置提示词模板](docs/AGENT-SETUP-PROMPT.md) · [移动端协议研究](docs/research/README.md) · [从 APK/IPA 自提取](docs/research/extract-from-package.md) · [自提取脚本](scripts/extract/README.md) · [米家/小爱桥接](docs/mijia-bridge.md) · [设备窗口操作单](docs/DEVICE-WINDOW-RUNBOOK.md) · [脱敏与红线政策](docs/SANITIZATION.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [NOTICE](NOTICE)
+文档导航：[核心库说明](docs/core.md) · [系统架构](docs/architecture.md) · [Agent 配置提示词模板](docs/AGENT-SETUP-PROMPT.md) · [实测与部署经验教训](docs/DEPLOYMENT-LESSONS.md) · [移动端协议研究](docs/research/README.md) · [从 APK/IPA 自提取](docs/research/extract-from-package.md) · [自提取脚本](scripts/extract/README.md) · [米家/小爱桥接](docs/mijia-bridge.md) · [设备窗口操作单](docs/DEVICE-WINDOW-RUNBOOK.md) · [脱敏与红线政策](docs/SANITIZATION.md) · [路线图](ROADMAP.md) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [NOTICE](NOTICE)
 
 ---
 
@@ -31,7 +31,7 @@
 - **内置轻量 Web 看板 & TeslaMate 级纯离线 SVG 报表**：
   - `xpengmate serve`（及 `docker compose --profile web`）：零第三方依赖只读 Web 看板，默认仅绑定 `127.0.0.1:8080`（可通过 `XPENG_BIND_ADDR` 调整），提供 `/`（实时离线 HTML 报表）、`/api/status`（只读 JSON 状态）与 `/healthz`；支持 `xpengmate serve --redact` 隐藏 `/api/status` 中的 VIN / 车牌 / 坐标。
   - `xpengmate html`：单文件自包含内联 SVG 报表（零脚本/零外链），涵盖里程、SoC、能耗分桶、驻车耗电、**四轮胎压多曲线趋势**、**充电功率/SoC 采样曲线**及**最近行程等比离线 SVG 轨迹图**。
-- **一键 Docker Compose + Grafana 全栈**：内置多阶段 `Dockerfile`、`docker-compose.yml`、Grafana 4 份预置仪表盘（概览 / 行程与能耗 / 充电 / 状态与胎压）、PostgreSQL 自动数据源配置与 `xpengmate sync-pg`（及 `scripts/grafana_pg_sync.py`）幂等同步。
+- **一键 Docker Compose + Grafana 全栈**：内置多阶段 `Dockerfile`、`docker-compose.yml`、Grafana **7 份**预置仪表盘（概览 / 行程与能耗 / 充电 / 状态与胎压 / 驻车掉电 Vampire Drain / 电池健康与月度里程 / 充电统计与成本）、PostgreSQL 自动数据源配置与 `xpengmate sync-pg`（及 `scripts/grafana_pg_sync.py`）幂等同步。
 - **智能守护进程（`daemon`）**：
   - `--auto-refresh`：遇 token 过期错误按 `TokenRefresher` / `decide_refresh_failure` 轮换凭据并原子写回 `0600` JSON 或 Vault（瞬时断网保活，不误删 90 天刷新令牌）；**需注入刷新传输层，未注入时保持 fail-closed**。
   - `--sampler-interval`：接入 `SamplingPolicy` 自适应采样（充电缩短间隔、空闲拉长间隔、带抖动与相位错开）。
@@ -64,7 +64,7 @@
 | --- | --- |
 | `src/` | 零第三方依赖核心库 `xpengmate`（签名、信封、采集、SQLite 存储、统计、HTML 报表、MQTT、控车回执/闸门与 CLI） |
 | `custom_components/` | HACS 兼容 Home Assistant 集成 `xpeng_mate`（`sqlite` 只读桥接、`offline` 预览、中英双语翻译、8 个控车服务与实体） |
-| `grafana/` | 4 份预置 Grafana 仪表盘 JSON（概览 / 行程与能耗 / 充电 / 状态与新鲜度）与自动数据源/面板 provisioning 配置 |
+| `grafana/` | 7 份预置 Grafana 仪表盘 JSON（概览 / 行程与能耗 / 充电 / 状态与胎压 / 驻车掉电 / 电池健康 / 充电统计）与自动数据源/面板 provisioning 配置 |
 | `scripts/` | 工程脚本：`grafana_pg_sync.py`、`redline_scan.py`、`device_window_prep.py` 及脱敏自提取脚本（[`scripts/extract/`](scripts/extract/README.md)） |
 | `docs/` | 架构说明、核心库文档、脱敏政策、设备窗口操作单、移动端协议与自提取研究（[`docs/research/`](docs/research/README.md)）及矢量资产（`docs/assets/`） |
 | `tests/` | 离线核心测试、容器打包校验、仓库卫生与二进制白名单门禁、Grafana SQL 对齐校验与 HA 行为测试 |
@@ -247,10 +247,13 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 
 ---
 
-## 命令速查（22 个子命令）
+## 命令速查（25 个子命令）
 
 | 命令 | 用途 | 联网 | 写库 |
 | --- | --- | :---: | :---: |
+| `live-poll` | 现取 TEE 密钥池 + 自动续期 + 云端 TLS MQTT (`st=19`) 实时采集（支持 `--loop` 自适应采样、自动行程切分、自动充电会话与峰谷电价） | 是 | 是 |
+| `analytics` | 计算 TeslaMate 级高阶统计（驻车掉电与哨兵关联、电池满电等效续航衰减、月度里程、充电电费汇总） | 否 | 否 |
+| `ha-dashboard` | 一键生成 Home Assistant Lovelace V2 驾驶舱 JSON（含原生地图组件、零偏移高德导航与全 23 实体视图） | 否 | 否 |
 | `vehicles` | 列出车辆并写入 `vehicles` 表 | 是 | 是 |
 | `state` | 每车采集一次实时快照 | 是 | 是 |
 | `trips` | 按时间窗回补行程（`--since` / `--until` / `--details`） | 是 | 是 |
@@ -299,12 +302,14 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 - **`offline`（离线预览）**：校验 `data_dir/shared_prefs/` 明文 XML，不创建 socket，返回脱敏 dry-run 预览（实体值均为未知）。
 - **MQTT Discovery（可选替代路径）**：也可直接用 `xpengmate daemon --mqtt-broker ... --mqtt-alias ...` 通过 MQTT 自动发现将车况与胎压推送进 Home Assistant。
 
-### 实体与控车服务
+### 实体与控车服务（23 个实体 + 8 个服务）
 
-- **传感器（8 个）**：剩余电量（`battery`）、剩余续航（`range`）、充电状态（`charge_status`）、位置（`location`），以及 4 个四轮胎压传感器（FL / FR / RL / RR，原值展示并标注 `unverified`）。
-- **二元传感器（3 个）**：车门锁（`is_locked`）、充电中（`is_charging`）、已插枪（`is_plugged_in`）。
+- **设备追踪（1 个）**：原生 `device_tracker`（`vehicle_tracker`，提供 WGS-84 坐标直连 HA 地图与 `zone.home` 离家/回家自动化，并附带 `gcj02_latitude`/`gcj02_longitude` 供国内地图零偏移跳转）。
+- **传感器（12 个）**：剩余电量（`battery`）、剩余续航（`range`）、总里程（`odometer`）、车内温度（`cabin_temperature`）、充电状态（`charge_status`）、充电功率（`charge_power`，附电压/电流属性）、剩余充电时间（`charge_time_remaining`）、位置（`location`），以及 4 个四轮胎压传感器（FL / FR / RL / RR，原值展示并标注 `unverified`）。
+- **二元传感器（7 个）**：车门锁（`is_locked`）、充电中（`is_charging`）、已插枪（`is_plugged_in`）、后备箱（`trunk_open`）、车门（`doors_open`）、车窗（`windows_open`）、哨兵模式（`sentry_mode`）。
 - **控制实体（3 个）**：门锁（`lock.door_lock`）、空调（`climate.air_conditioning`，16–32 °C 步进 0.5）、充电开关（`switch.charging`）。
 - **控车服务（8 个）**：`find_vehicle`、`whistle`、`double_flash`、`open_trunk`、`close_trunk`、`start_vehicle`、`start_charging`、`stop_charging`。
+- **配套前端面板**：运行 `xpengmate ha-dashboard --out lovelace.xpeng-mate` 即可一键生成全 23 实体的 Lovelace V2 驾驶舱配置。
 
 > **安全闸门（`ControlGate`）**：所有控车动作在发往传输层前均受 `ControlGate` 拦截，**默认全部停发**。仅在明确设置 `XPENG_CONTROL_ENABLED=1` 并在 `XPENG_CONTROL_ALLOW` 中逐命令放行（且接入经真机核定的传输层）后才会放行；回执确认由 `CarLink` 校验目标值方向。真车核定流程见 [docs/DEVICE-WINDOW-RUNBOOK.md](docs/DEVICE-WINDOW-RUNBOOK.md)。
 

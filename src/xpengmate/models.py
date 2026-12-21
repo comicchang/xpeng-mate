@@ -796,3 +796,136 @@ def parse_drive_sections(data: Any) -> List[DriveSection]:
         entries = []
     return [DriveSection.from_payload(e) for e in entries
             if isinstance(e, Mapping)]
+
+
+# --- vehicle capabilities ---------------------------------------------------
+
+_CAP_TRUE_STRINGS = frozenset({"1", "true", "yes", "on", "y", "support", "supported", "enable", "enabled"})
+_CAP_FALSE_STRINGS = frozenset({"0", "false", "no", "off", "n", "unsupported", "disable", "disabled"})
+_CAP_KEY_FIELDS = ("abilityKey", "capability", "code", "key", "name", "id")
+_CAP_VAL_FIELDS = ("enable", "enabled", "support", "supported", "isSupport", "value", "status")
+_CAP_WRAPPER_KEYS = ("capabilities", "abilities", "list", "items", "data", "result")
+
+
+def _coerce_capability_flag(value: Any) -> Optional[bool]:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value != 0
+    if isinstance(value, str):
+        norm = value.strip().lower()
+        if norm in _CAP_TRUE_STRINGS:
+            return True
+        if norm in _CAP_FALSE_STRINGS:
+            return False
+    return None
+
+
+def _norm_cap_key(key: str) -> str:
+    return "".join(ch for ch in str(key).strip().lower() if ch.isalnum())
+
+
+@dataclass(frozen=True)
+class VehicleCapabilities:
+    """Resilient capability flag view over ``/biz/v5/vehicle/remoteCapabilities``.
+
+    Official responses vary across vehicle generations and firmware revisions
+    (flat ``{key: bool/int}`` maps, wrapped ``{"capabilities": ...}`` /
+    ``{"list": ...}`` objects, bare lists of enabled key names, or lists of
+    ``{"code"/"abilityKey": ..., "enable"/"support": ...}`` records).
+    Parsing tolerates every observed container shape without failing on
+    unknown fields, and exposes only normalized boolean flags and sorted key
+    names for safe per-vehicle filtering and redacted diagnostics.
+    """
+
+    flags: Mapping[str, bool] = field(default_factory=dict)
+    raw_keys: Tuple[str, ...] = ()
+    raw: Any = field(default=None, repr=False, compare=False)
+
+    @classmethod
+    def from_data(cls, payload: Any) -> "VehicleCapabilities":
+        """Parse any observed ``remoteCapabilities`` container shape."""
+        flags: Dict[str, bool] = {}
+
+        def _ingest(node: Any, depth: int = 0) -> None:
+            if node is None or depth > 4:
+                return
+            if isinstance(node, list):
+                for item in node:
+                    if isinstance(item, str) and item.strip():
+                        flags[item.strip()] = True
+                    elif isinstance(item, Mapping):
+                        k = None
+                        for kf in _CAP_KEY_FIELDS:
+                            cand = item.get(kf)
+                            if isinstance(cand, str) and cand.strip():
+                                k = cand.strip()
+                                break
+                        if k is not None:
+                            val: Optional[bool] = None
+                            has_val_field = False
+                            for vf in _CAP_VAL_FIELDS:
+                                if vf in item:
+                                    has_val_field = True
+                                    val = _coerce_capability_flag(item[vf])
+                                    if val is not None:
+                                        break
+                            if val is not None:
+                                flags[k] = val
+                            elif not has_val_field:
+                                flags[k] = True
+                        else:
+                            _ingest(item, depth + 1)
+                return
+            if isinstance(node, Mapping):
+                unwrapped = False
+                for wk in _CAP_WRAPPER_KEYS:
+                    if wk in node and isinstance(node[wk], (list, Mapping)):
+                        _ingest(node[wk], depth + 1)
+                        unwrapped = True
+                for k, v in node.items():
+                    if unwrapped and k in _CAP_WRAPPER_KEYS:
+                        continue
+                    ks = str(k).strip()
+                    if not ks:
+                        continue
+                    flag = _coerce_capability_flag(v)
+                    if flag is not None:
+                        flags[ks] = flag
+                    elif isinstance(v, Mapping):
+                        for vf in _CAP_VAL_FIELDS:
+                            if vf in v:
+                                nested = _coerce_capability_flag(v[vf])
+                                if nested is not None:
+                                    flags[ks] = nested
+                                    break
+
+        _ingest(payload)
+        return cls(
+            flags=dict(sorted(flags.items())),
+            raw_keys=tuple(sorted(flags.keys())),
+            raw=payload,
+        )
+
+    def supports(self, key: str) -> Optional[bool]:
+        """Return ``True``/``False`` if ``key`` is declared, else ``None``."""
+        if key in self.flags:
+            return self.flags[key]
+        target = _norm_cap_key(key)
+        if not target:
+            return None
+        for k, v in self.flags.items():
+            if _norm_cap_key(k) == target:
+                return v
+        return None
+
+    def enabled_keys(self) -> Tuple[str, ...]:
+        return tuple(k for k, v in self.flags.items() if v)
+
+    def disabled_keys(self) -> Tuple[str, ...]:
+        return tuple(k for k, v in self.flags.items() if not v)
+
+
+def parse_capabilities(data: Any) -> VehicleCapabilities:
+    """Resilient entry point for ``/biz/v5/vehicle/remoteCapabilities``."""
+    return VehicleCapabilities.from_data(data)
