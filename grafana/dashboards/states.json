@@ -14,7 +14,7 @@
         "name": "vin",
         "label": "车辆 VIN",
         "type": "query",
-        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
         "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
         "refresh": 1,
         "includeAll": false,
@@ -28,7 +28,7 @@
       "type": "stat",
       "title": "最近快照距今 (秒)",
       "description": "快照数据龄：当前时刻减去最近一次 vehicle_states 采样时间。",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
       "targets": [
@@ -45,7 +45,7 @@
       "id": 2,
       "type": "stat",
       "title": "区间内快照数",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
         {
@@ -61,7 +61,7 @@
       "id": 3,
       "type": "stat",
       "title": "区间轮询失败次数",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
         {
@@ -77,7 +77,7 @@
       "id": 4,
       "type": "stat",
       "title": "当前是否充电 / 空调",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
         {
@@ -93,7 +93,7 @@
       "id": 5,
       "type": "table",
       "title": "各端点轮询健康度",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
       "targets": [
         {
@@ -109,7 +109,7 @@
       "id": 6,
       "type": "table",
       "title": "最近轮询记录",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
       "targets": [
         {
@@ -125,7 +125,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "快照采样间隔 (秒)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 12 },
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
       "targets": [
@@ -134,7 +134,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT observed_at AS time, observed_at - LAG(observed_at) OVER (ORDER BY observed_at) AS gap_s FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, observed_at - LAG(observed_at) OVER (ORDER BY observed_at) AS gap_s FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
         }
       ]
     },
@@ -143,7 +143,7 @@
       "type": "stat",
       "title": "最新四轮胎压 (unconfirmed)",
       "description": "最近一条带胎压读数的 vehicle_states 快照（原值展示，单位未经真机校准）。",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 24, "x": 0, "y": 21 },
       "targets": [
         {
@@ -160,7 +160,7 @@
       "type": "timeseries",
       "title": "四轮胎压趋势 (unconfirmed)",
       "description": "四轮胎压原值随时间变化曲线（FL/FR/RL/RR，单位未经真机校准）。",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 25 },
       "targets": [
         {
@@ -168,7 +168,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT observed_at AS time, tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 AND (tire_fl IS NOT NULL OR tire_fr IS NOT NULL OR tire_rl IS NOT NULL OR tire_rr IS NOT NULL) ORDER BY observed_at"
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 AND (tire_fl IS NOT NULL OR tire_fr IS NOT NULL OR tire_rl IS NOT NULL OR tire_rr IS NOT NULL) ORDER BY observed_at"
         }
       ]
     }

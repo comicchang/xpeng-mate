@@ -66,6 +66,9 @@ services:
     restart: unless-stopped
 
   pg-sync:
+    build:
+      context: .
+      dockerfile: Dockerfile
     image: xpengmate:0.4.0
     profiles: ["grafana"]
     depends_on:
@@ -75,7 +78,9 @@ services:
       XPENG_PG_DSN: "postgresql://${XPENG_PG_USER:-xpengmate}:${XPENG_PG_PASSWORD:-xpengmate}@postgres:5432/${XPENG_PG_DB:-xpengmate}"
       XPENG_PG_SYNC_INTERVAL: "${XPENG_PG_SYNC_INTERVAL:-300}"
     volumes:
-      - collector-data:/data:ro
+      # SQLite WAL mode requires a writable directory to map -shm sidecars;
+      # read-only access is enforced by the app (mode=ro + PRAGMA query_only=ON).
+      - collector-data:/data
     restart: unless-stopped
     command:
       - /bin/sh
@@ -83,7 +88,7 @@ services:
       - |
         while true; do
           if [ -f /data/xpengmate.db ]; then
-            python3 /app/scripts/grafana_pg_sync.py --db /data/xpengmate.db || true
+            xpengmate --db /data/xpengmate.db sync-pg || true
           fi
           sleep "$${XPENG_PG_SYNC_INTERVAL:-300}"
         done
@@ -95,7 +100,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${XPENG_GRAFANA_PORT:-3000}:3000"
+      - "${XPENG_BIND_ADDR:-127.0.0.1}:${XPENG_GRAFANA_PORT:-3000}:3000"
     environment:
       GF_SECURITY_ADMIN_USER: "${XPENG_GRAFANA_USER:-admin}"
       GF_SECURITY_ADMIN_PASSWORD: "${XPENG_GRAFANA_PASSWORD:-admin}"
@@ -113,17 +118,22 @@ services:
     image: eclipse-mosquitto:2
     profiles: ["mqtt"]
     ports:
-      - "${XPENG_MQTT_PORT:-1883}:1883"
+      - "${XPENG_BIND_ADDR:-127.0.0.1}:${XPENG_MQTT_PORT:-1883}:1883"
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     restart: unless-stopped
 
   web:
+    build:
+      context: .
+      dockerfile: Dockerfile
     image: xpengmate:0.4.0
     profiles: ["web"]
     ports:
-      - "${XPENG_WEB_PORT:-8080}:8080"
+      - "${XPENG_BIND_ADDR:-127.0.0.1}:${XPENG_WEB_PORT:-8080}:8080"
     volumes:
-      - collector-data:/data:ro
+      # SQLite WAL mode requires a writable directory to map -shm sidecars;
+      # read-only access is enforced by the app (mode=ro + PRAGMA query_only=ON).
+      - collector-data:/data
     restart: unless-stopped
     command:
       - xpengmate

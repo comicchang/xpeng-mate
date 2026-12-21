@@ -89,7 +89,9 @@ if _HA_MOCKED:
         "DataUpdateCoordinator", (), {}
     )
     sys.modules["homeassistant.helpers.update_coordinator"].CoordinatorEntity = type(
-        "CoordinatorEntity", (), {"__init__": lambda self, *a, **kw: None}
+        "CoordinatorEntity",
+        (),
+        {"__init__": lambda self, coordinator=None, *a, **kw: setattr(self, "coordinator", coordinator)},
     )
     sys.modules["homeassistant.helpers.update_coordinator"].UpdateFailed = Exception
     sys.modules["homeassistant.helpers.device_registry"].DeviceInfo = dict
@@ -100,10 +102,10 @@ if _HA_MOCKED:
         "SensorEntity", (), {"__init__": lambda self, *a, **kw: None}
     )
     sys.modules["homeassistant.components.sensor"].SensorDeviceClass = type(
-        "SensorDeviceClass", (), {}
+        "SensorDeviceClass", (), {"BATTERY": "battery", "DISTANCE": "distance"}
     )
     sys.modules["homeassistant.components.sensor"].SensorStateClass = type(
-        "SensorStateClass", (), {}
+        "SensorStateClass", (), {"MEASUREMENT": "measurement"}
     )
     sys.modules["homeassistant.components.lock"].LockEntity = type(
         "LockEntity", (), {"__init__": lambda self, *a, **kw: None}
@@ -796,6 +798,121 @@ class TestControlSurface(unittest.TestCase):
             ),
         )
 
+    def test_multi_entry_unload_second_routes_to_remaining_entry(self):
+        """Unloading entry B must not break services or stale-bind to B."""
+        import custom_components.xpeng_mate as xpeng_mod
+
+        calls: list[tuple[str, str]] = []
+
+        def _make_stub_client(label: str):
+            class _StubClient:
+                async def async_setup(self):
+                    return True
+
+                async def async_update(self):
+                    from custom_components.xpeng_mate.models import VehicleStatus
+                    return VehicleStatus()
+
+                async def async_find_vehicle(self):
+                    calls.append((label, "find_vehicle"))
+                    return {}
+
+                async def async_start_charging(self):
+                    calls.append((label, "start_charging"))
+                    return {}
+
+            return _StubClient()
+
+        class _DUC:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def async_config_entry_first_refresh(self):
+                pass
+
+            async def async_shutdown(self):
+                pass
+
+            @property
+            def data(self):
+                from custom_components.xpeng_mate.models import VehicleStatus
+                return VehicleStatus()
+
+        hass = _FakeHass()
+        hass.data["xpeng_mate"] = {}
+        entry_a = _FakeEntry(
+            data={"data_dir": "/dir_a", "transport": "offline"},
+            entry_id="entry_a",
+        )
+        entry_b = _FakeEntry(
+            data={"data_dir": "/dir_b", "transport": "offline"},
+            entry_id="entry_b",
+        )
+
+        orig_duc = xpeng_mod.DataUpdateCoordinator
+        orig_client = xpeng_mod.XPengClient
+        xpeng_mod.DataUpdateCoordinator = _DUC
+        xpeng_mod.XPengClient = lambda *a, **kw: _make_stub_client(kw["data_dir"])
+        try:
+            self.assertTrue(asyncio.run(xpeng_mod.async_setup_entry(hass, entry_a)))
+            orig_handler = hass._services["xpeng_mate.find_vehicle"]
+            self.assertTrue(asyncio.run(xpeng_mod.async_setup_entry(hass, entry_b)))
+        finally:
+            xpeng_mod.DataUpdateCoordinator = orig_duc
+            xpeng_mod.XPengClient = orig_client
+
+        # Service handler was registered once, not overwritten by entry_b.
+        self.assertIs(hass._services["xpeng_mate.find_vehicle"], orig_handler)
+
+        # Explicit entry_id routing hits each vehicle precisely.
+        asyncio.run(
+            hass._services["xpeng_mate.find_vehicle"](
+                types.SimpleNamespace(data={"entry_id": "entry_b"})
+            )
+        )
+        asyncio.run(
+            hass._services["xpeng_mate.start_charging"](
+                types.SimpleNamespace(data={"entry_id": "entry_a"})
+            )
+        )
+        self.assertEqual(calls, [("/dir_b", "find_vehicle"), ("/dir_a", "start_charging")])
+
+        # Unload entry_b: services remain registered and route to entry_a.
+        self.assertTrue(asyncio.run(xpeng_mod.async_unload_entry(hass, entry_b)))
+        self.assertEqual(hass._removed_services, [])
+        calls.clear()
+        asyncio.run(hass._services["xpeng_mate.find_vehicle"](None))
+        self.assertEqual(calls, [("/dir_a", "find_vehicle")])
+
+        # Calling with unloaded entry_id fails with HomeAssistantError.
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(
+                hass._services["xpeng_mate.find_vehicle"](
+                    types.SimpleNamespace(data={"entry_id": "entry_b"})
+                )
+            )
+
+        # Unload final entry_a: services are removed and direct invocation fails cleanly.
+        self.assertTrue(asyncio.run(xpeng_mod.async_unload_entry(hass, entry_a)))
+        self.assertEqual(len(hass._removed_services), 8)
+        with self.assertRaises(HomeAssistantError):
+            asyncio.run(orig_handler(None))
+
+    def test_battery_and_range_sensors_mark_unit_unconfirmed(self):
+        from custom_components.xpeng_mate.sensor import (
+            XPengBatterySensor,
+            XPengRangeSensor,
+        )
+
+        coord = types.SimpleNamespace(data=VehicleStatus(battery_level=80, range_km=420))
+        entry = _FakeEntry(data={})
+        battery = XPengBatterySensor(coord, entry)
+        rng = XPengRangeSensor(coord, entry)
+        self.assertEqual(battery.native_value, 80)
+        self.assertEqual(battery.extra_state_attributes, {"unit_status": "unconfirmed"})
+        self.assertEqual(rng.native_value, 420)
+        self.assertEqual(rng.extra_state_attributes, {"unit_status": "unconfirmed"})
+
     def test_mutating_request_on_offline_transport_is_refused(self):
         client = XPengClient(
             session=None, data_dir="/nonexistent", transport=OfflineTransport()
@@ -1031,10 +1148,14 @@ class _FakeHass:
             def __init__(self, outer):
                 self._outer = outer
 
+            def has_service(self, domain, name):
+                return f"{domain}.{name}" in self._outer._services
+
             def async_register(self, domain, name, handler):
                 self._outer._services[f"{domain}.{name}"] = handler
 
             def async_remove(self, domain, name):
+                self._outer._services.pop(f"{domain}.{name}", None)
                 self._outer._removed_services.append(f"{domain}.{name}")
 
         self.services = _Services(self)
@@ -1248,6 +1369,28 @@ class TestSqliteBridgeTransport(unittest.TestCase):
             )
             self.assertFalse(resp["sendable"])
             self.assertNotIn("batteryLevel", resp)
+
+    def test_request_uses_async_to_thread(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from custom_components.xpeng_mate import transport as transport_mod
+        from custom_components.xpeng_mate.transport import SqliteBridgeTransport
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bridge = SqliteBridgeTransport(Path(tmpdir) / "missing.db")
+            called: list[object] = []
+
+            async def _fake_to_thread(func, *args, **kwargs):
+                called.append(func)
+                return func(*args, **kwargs)
+
+            with mock.patch.object(transport_mod.asyncio, "to_thread", _fake_to_thread):
+                resp = asyncio.run(
+                    bridge.request("POST", "/xp-cs-app-boot/app/vehicle/status")
+                )
+            self.assertEqual(called, [bridge._read_latest_status])
+            self.assertFalse(resp["sendable"])
 
 
 # ---------------------------------------------------------------------------

@@ -29,11 +29,11 @@
 
 - **全量车况采集与 `raw_json` 留存**：覆盖车辆列表、实时快照（里程、SoC、续航、充电、门锁、空调、经纬度、四轮胎压）、行程回补与轨迹点、充电会话/采样点及按日能耗报告；SQLite 幂等写入并保留原始 JSON，派生统计随时可离线重算。
 - **内置轻量 Web 看板 & TeslaMate 级纯离线 SVG 报表**：
-  - `xpengmate serve`（及 `docker compose --profile web`）：零第三方依赖只读 Web 看板，提供 `/`（实时离线 HTML 报表）、`/api/status`（只读 JSON 状态）与 `/healthz`。
+  - `xpengmate serve`（及 `docker compose --profile web`）：零第三方依赖只读 Web 看板，默认仅绑定 `127.0.0.1:8080`（可通过 `XPENG_BIND_ADDR` 调整），提供 `/`（实时离线 HTML 报表）、`/api/status`（只读 JSON 状态）与 `/healthz`；支持 `xpengmate serve --redact` 隐藏 `/api/status` 中的 VIN / 车牌 / 坐标。
   - `xpengmate html`：单文件自包含内联 SVG 报表（零脚本/零外链），涵盖里程、SoC、能耗分桶、驻车耗电、**四轮胎压多曲线趋势**、**充电功率/SoC 采样曲线**及**最近行程等比离线 SVG 轨迹图**。
 - **一键 Docker Compose + Grafana 全栈**：内置多阶段 `Dockerfile`、`docker-compose.yml`、Grafana 4 份预置仪表盘（概览 / 行程与能耗 / 充电 / 状态与胎压）、PostgreSQL 自动数据源配置与 `xpengmate sync-pg`（及 `scripts/grafana_pg_sync.py`）幂等同步。
 - **智能守护进程（`daemon`）**：
-  - `--auto-refresh`：遇 token 过期错误按 `TokenRefresher` / `decide_refresh_failure` 轮换凭据并原子写回 `0600` JSON 或 Vault（瞬时断网保活，不误删 90 天刷新令牌）。
+  - `--auto-refresh`：遇 token 过期错误按 `TokenRefresher` / `decide_refresh_failure` 轮换凭据并原子写回 `0600` JSON 或 Vault（瞬时断网保活，不误删 90 天刷新令牌）；**需注入刷新传输层，未注入时保持 fail-closed**。
   - `--sampler-interval`：接入 `SamplingPolicy` 自适应采样（充电缩短间隔、空闲拉长间隔、带抖动与相位错开）。
   - `--geofence-file` & `--geofence-coord-system {wgs84,gcj02}`：本地地理围栏进出事件计算（内置纯标准库 GCJ-02 ↔ WGS84 坐标转换，坐标不出本机），配套 `xpengmate geofence {list,add,remove}` 管理 `0600` 围栏文件。
   - `--prune-days`：每轮自动按保留期清理运行期快照（行程/充电/能耗永久保留）。
@@ -111,7 +111,7 @@ docker compose logs -f collector
 docker compose --profile grafana up -d
 # 浏览器打开 http://localhost:3000（默认账号密码 admin / admin，可通过 .env 覆盖）
 
-# 4. 启动内置零依赖轻量 Web 看板（无需 Postgres / Grafana）
+# 4. 启动内置零依赖轻量 Web 看板（无需 Postgres / Grafana；默认仅绑定 127.0.0.1，可通过 XPENG_BIND_ADDR 调整）
 docker compose --profile web up -d
 # 浏览器打开 http://localhost:8080（提供离线 HTML 报表、/api/status 与 /healthz）
 
@@ -211,6 +211,8 @@ XPENG_MQTT_PASS='<broker-password>' xpengmate --credentials creds.json --db xpen
 xpengmate --db xpengmate.db report
 xpengmate --db xpengmate.db html --out xpengmate-report.html
 xpengmate --db xpengmate.db serve --host 127.0.0.1 --port 8080
+# 如需在共享环境隐藏 /api/status 中的 VIN、车牌与坐标，可加 --redact
+xpengmate --db xpengmate.db serve --host 127.0.0.1 --port 8080 --redact
 xpengmate --db xpengmate.db export --dataset trips --format csv
 
 # 同步到 PostgreSQL 供 Grafana 查询（需 [postgres] 扩展）
@@ -230,7 +232,7 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 | `import-backup` + `DeviceFileSource`（iOS） | ✅ | 离线解析未加密 iOS 备份或越狱导出的 App Group plist 与 `tee_store/` |
 | `vault`（`xpengmate.vault`） | ✅ | AES-256-GCM 封存完整凭据（含 TEE 密钥池），外部主密钥，原子写 `0600` |
 | `ManualSource`（JSON / `.env`） | ✅ | 任意平台手动提供从自有安装包与设备提取的字段 |
-| `TokenRefresher`（`daemon --auto-refresh`） | ◐ | 刷新轮换状态机与瞬时故障保活已实现并接入 `daemon`，注入传输层后自动写回 `0600` JSON/Vault |
+| `TokenRefresher`（`daemon --auto-refresh`） | ◐ | 刷新轮换状态机与瞬时故障保活已实现并接入 `daemon`；需注入刷新传输层（未注入时保持 fail-closed），注入后自动写回 `0600` JSON/Vault |
 | `LoginFlow`（`xpengmate login`） | ◐ | 三步短信 + 滑块状态机与 CLI 指引已实现；非交互 CLI 不自动过滑块，缺驱动时保持 fail-closed |
 | `AndroidDeviceFileSource` | ◐ | 提供离线 `scripts/extract/{parse_mmkv,extract_tee_mmkv,device_pull_manifest}.py` 辅助提取；自动加载器占位（退出码 2） |
 
@@ -248,7 +250,7 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 | `collect` | 执行一轮完整采集（状态 + 充电 + 行程 + 可选能耗） | 是 | 是 |
 | `daemon` | 循环采集；支持 `--interval`、`--sampler-interval`、`--auto-refresh`、`--geofence-file`、`--geofence-coord-system`、`--prune-days`、`--mqtt-*` | 是 | 是 |
 | `html` | 生成单文件自包含 HTML 报表（内联 SVG：胎压趋势 / 充电曲线 / 离线行程轨迹） | 否 | 否 |
-| `serve` | 启动内置零依赖只读 Web 看板（`/`、`/api/status`、`/healthz`，默认 `127.0.0.1:8080`） | 否 | 否 |
+| `serve` | 启动内置零依赖只读 Web 看板（`/`、`/api/status`、`/healthz`，默认 `127.0.0.1:8080`，支持 `--redact` 隐藏 VIN/车牌/坐标） | 否 | 否 |
 | `sync-pg` | 将本地 SQLite 幂等同步至 PostgreSQL 供 Grafana 查询（支持 `--dry-run`） | 否* | 否 |
 | `geofence` | 管理本地 `0600` 地理围栏 JSON（`list` / `add` / `remove`，支持 `--coord-system gcj02` 自动转 WGS84） | 否 | 否 |
 | `login` | 输出三步短信 + 滑块登录协议指引与免验证码备份导入推荐 | 否 | 否 |

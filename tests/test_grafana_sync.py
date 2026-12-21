@@ -176,3 +176,57 @@ def test_specs_cover_dashboard_columns():
     trips = set(sync.SPECS_BY_NAME["trips"].columns)
     assert {"vin", "trip_id", "start_ts_ms", "distance",
             "energy_per_distance", "max_speed"} <= trips
+
+
+class _WatermarkCursor(_FakeCursor):
+    def __init__(self, conn, watermarks):
+        super().__init__(conn)
+        self._watermarks = watermarks
+        self._last_result = None
+
+    def execute(self, sql, params=None):
+        super().execute(sql, params)
+        self._last_result = None
+        if sql.startswith("SELECT MAX("):
+            for table, val in self._watermarks.items():
+                if f'FROM "{table}"' in sql:
+                    self._last_result = val
+                    break
+
+    def fetchone(self):
+        return self._last_result
+
+
+class _WatermarkPgConn(_FakePgConn):
+    def __init__(self, watermarks):
+        super().__init__()
+        self._watermarks = watermarks
+
+    def cursor(self):
+        return _WatermarkCursor(self, self._watermarks)
+
+
+def test_sync_incremental_uses_watermark_and_full_bypasses(source_db):
+    source = sync._open_source(str(source_db))
+    try:
+        pg = _WatermarkPgConn({"vehicle_states": (200.0,)})
+        specs = [sync.SPECS_BY_NAME["vehicle_states"]]
+        res = sync.sync(source, pg, specs)
+        assert res["vehicle_states"] == {"synced": 1, "skipped": 0}
+        assert len(pg.batches) == 1
+        assert pg.batches[0][1][0][1] == 200.0
+        assert any('SELECT MAX("observed_at") FROM "vehicle_states"' in s for s in pg.executed)
+
+        # None / (None,) watermark falls back to full sync.
+        for empty_wm in (None, (None,)):
+            pg_empty = _WatermarkPgConn({"vehicle_states": empty_wm})
+            res_empty = sync.sync(source, pg_empty, specs)
+            assert res_empty["vehicle_states"] == {"synced": 2, "skipped": 0}
+
+        # incremental=False skips watermark query entirely.
+        pg_full = _WatermarkPgConn({"vehicle_states": (200.0,)})
+        res_full = sync.sync(source, pg_full, specs, incremental=False)
+        assert res_full["vehicle_states"] == {"synced": 2, "skipped": 0}
+        assert not any(s.startswith("SELECT MAX(") for s in pg_full.executed)
+    finally:
+        source.close()

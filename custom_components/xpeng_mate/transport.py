@@ -10,6 +10,7 @@ wire-verified control routes, signer, and device-window validation.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 from collections.abc import Mapping
@@ -180,7 +181,7 @@ class SqliteBridgeTransport:
     ) -> Mapping[str, object]:
         """Return latest SQLite status snapshot; refuse mutating routes."""
         if path == _STATUS_PATH:
-            return self._read_latest_status()
+            return await asyncio.to_thread(self._read_latest_status)
         _LOGGER.debug(
             "SqliteBridgeTransport: refusing non-status route %s %s", method, path
         )

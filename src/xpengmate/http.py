@@ -37,6 +37,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
+from . import __version__
 from .authz import build_authorization
 from .clientinfo import ClientInfoBuilder, DeviceProfile
 from .credentials import Credentials, blank_value
@@ -80,7 +81,7 @@ _EXPIRED_TOKEN_WORDS = ("token", "expired")
 # These are transient by contract, so they must reach the retry loop as
 # TransportError.
 RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504})
-DEFAULT_USER_AGENT = "XPengMate/0.3"
+DEFAULT_USER_AGENT = f"XPengMate/{__version__}"
 
 #: Header names whose values are credentials or request signatures, compared
 #: case-insensitively. A header whose name contains one of _SENSITIVE_FRAGMENTS

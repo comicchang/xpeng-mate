@@ -81,6 +81,10 @@ class XPengBatterySensor(XPengBaseSensor):
     def native_value(self) -> int | None:
         return self.data.battery_level
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"unit_status": "unconfirmed"}
+
 
 class XPengRangeSensor(XPengBaseSensor):
     """Remaining range sensor."""
@@ -96,6 +100,10 @@ class XPengRangeSensor(XPengBaseSensor):
     @property
     def native_value(self) -> int | None:
         return self.data.range_km
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"unit_status": "unconfirmed"}
 
 
 class XPengChargeStatusSensor(XPengBaseSensor):

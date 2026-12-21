@@ -14,6 +14,7 @@ Nothing in this module logs a token, and no exception message embeds one. The
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from dataclasses import dataclass, field
@@ -279,6 +280,9 @@ def apply_entries(creds: Credentials, entries: Mapping[str, str],
         field_name = KEY_MAP.get(raw_key, raw_key)
         if field_name == "tee_secret":
             tee_text = text
+        elif field_name == "tee_keys":
+            if tee_text is None:
+                tee_text = text
         elif field_name == "tee_id":
             # Blank means absent (README: "留空则省略"): stripped here, so the
             # envelope's `if tee_id` omits it rather than framing whitespace.
@@ -418,9 +422,8 @@ def merge_env(creds: Credentials, environ: Optional[dict] = None) -> Credentials
     return creds
 
 
-#: Fields :func:`write_credentials_file` persists. The TEE pool is not among
-#: them: it has no serialised form in this package, and writing a partial file
-#: that looks complete would be worse than refusing.
+#: Fields :func:`write_credentials_file` always persists. When a TEE key
+#: pool is present it is additionally written under ``tee_keys``.
 _WRITTEN_FIELDS = (
     "access_token", "refresh_token", "uid", "vin", "app_id", "app_name",
     "app_secret", "device_id", "encryption_type", "tee_id", "magic_number",
@@ -434,14 +437,22 @@ def write_credentials_file(path: Union[str, Path], creds: Credentials) -> None:
     This is the one deliberate plaintext boundary for the credential model: the
     operator asked for the file by path, and the file is created owner-only
     even when it already exists with looser permissions. Nothing else in the
-    package writes credentials. A set TEE pool is refused rather than dropped
-    silently, so an exported file cannot look complete when it is not.
+    package writes credentials. When a TEE secret pool is present it is
+    serialised under ``tee_keys`` in the standard ``{"keys": [{"key": ...}]}``
+    shape so :func:`from_dict` round-trips it cleanly; an empty pool is
+    refused rather than written silently.
     """
+    payload: Dict[str, object] = {
+        name: getattr(creds, name) for name in _WRITTEN_FIELDS
+    }
     if creds._tee_pool is not None:
-        raise ConfigurationError(
-            "this Credentials carries a TEE secret pool, which is not written "
-            "to a plain credentials file; keep the device-file source for it")
-    payload = {name: getattr(creds, name) for name in _WRITTEN_FIELDS}
+        keys = [bytes(key) for key in creds._tee_pool.keys]
+        if not keys:
+            raise ConfigurationError(
+                "refusing to write an empty TEE secret pool to a credentials file")
+        payload["tee_keys"] = {
+            "keys": [{"key": base64.b64encode(key).decode("ascii")} for key in keys]
+        }
     target = os.fspath(path)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:

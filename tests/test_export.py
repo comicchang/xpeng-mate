@@ -306,8 +306,12 @@ class TestExportDoesNotPullInTheCryptoStack(unittest.TestCase):
             " if m.startswith('xpengmate.')});"
             "print(json.dumps(loaded))"
         )
+        env = os.environ.copy()
+        src_dir = str(Path(root) / "src")
+        existing_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
         result = subprocess.run(
-            [_sys.executable, "-c", probe], cwd=root, env={"PYTHONPATH": root},
+            [_sys.executable, "-c", probe], cwd=root, env=env,
             capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         import json as _json

@@ -200,6 +200,38 @@ class TestOfflineSetup:
         for svc in ("start_charging", "stop_charging"):
             assert hass.services.has_service(DOMAIN, svc)
 
+    async def test_multi_entry_unload_keeps_services_working(self, hass, tmp_path):
+        entry_a = make_entry(tmp_path / "a", transport="offline")
+        entry_b = make_entry(tmp_path / "b", transport="offline")
+        entry_a.add_to_hass(hass)
+        entry_b.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry_a.entry_id)
+        assert await hass.config_entries.async_setup(entry_b.entry_id)
+        await hass.async_block_till_done()
+
+        assert await hass.config_entries.async_unload(entry_b.entry_id)
+        await hass.async_block_till_done()
+        assert hass.services.has_service(DOMAIN, "find_vehicle")
+
+        # Remaining entry_a is routed to (default-stopped ControlGate raises
+        # PermissionError, never KeyError for unloaded entry_b).
+        with pytest.raises(PermissionError):
+            await hass.services.async_call(
+                DOMAIN, "find_vehicle", {}, blocking=True
+            )
+
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                DOMAIN,
+                "find_vehicle",
+                {"entry_id": entry_b.entry_id},
+                blocking=True,
+            )
+
+        assert await hass.config_entries.async_unload(entry_a.entry_id)
+        await hass.async_block_till_done()
+        assert not hass.services.has_service(DOMAIN, "find_vehicle")
+
     async def test_client_setup_loads_tokens(self, tmp_path):
         client = XPengClient(None, make_data_dir(tmp_path))
         assert await client.async_setup() is True
@@ -340,8 +372,10 @@ class TestValueSemantics:
         entry = MockConfigEntry(domain=DOMAIN, data={})
         battery = XPengBatterySensor(stub_coordinator(battery_level=0), entry)
         assert battery.native_value == 0
+        assert battery.extra_state_attributes == {"unit_status": "unconfirmed"}
         rng = XPengRangeSensor(stub_coordinator(range_km=0), entry)
         assert rng.native_value == 0
+        assert rng.extra_state_attributes == {"unit_status": "unconfirmed"}
 
     def test_absent_readings_stay_none(self):
         entry = MockConfigEntry(domain=DOMAIN, data={})

@@ -302,6 +302,9 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--days", type=int, default=30,
                     help="default report window in days, 0 for all history "
                          "(default: 30)")
+    sv.add_argument("--redact", action="store_true", default=False,
+                    help="redact VIN, plate number, and coordinates in "
+                         "/api/status output")
 
     sp = add("sync-pg", "idempotently sync SQLite telemetry into PostgreSQL "
                         "for Grafana dashboards")
@@ -312,6 +315,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true",
                     help="print per-table counts/time ranges only; needs no "
                          "XPENG_PG_DSN and no psycopg")
+    sp.add_argument("--full", action="store_true", default=False,
+                    help="force a full resync instead of incremental sync")
 
     gf = add("geofence", "manage local geofence JSON files (list / add / remove)")
     gf.add_argument("action", choices=("list", "add", "remove"),
@@ -648,8 +653,11 @@ def _row_value(row, key):
         return None
 
 
-def _latest_publish_state(db) -> Optional[Dict[str, object]]:
+def _latest_publish_state(db, vin: Optional[str] = None) -> Optional[Dict[str, object]]:
     """Latest ``vehicle_states`` row as a publishable state dict, or None.
+
+    When ``vin`` is supplied, queries are scoped to that vehicle so multi-car
+    accounts do not interleave snapshots across vehicles.
 
     Column mapping (verified against ``storage.SCHEMA``/``models``):
     ``soc`` <- ``battery_soc``, ``mileage`` <- ``total_mileage``,
@@ -665,9 +673,16 @@ def _latest_publish_state(db) -> Optional[Dict[str, object]]:
     ``tire_updated_at`` was stamped.
     """
     try:
-        row = db.aggregate(
-            "SELECT * FROM vehicle_states ORDER BY observed_at DESC LIMIT 1"
-        ).fetchone()
+        if vin:
+            row = db.aggregate(
+                "SELECT * FROM vehicle_states WHERE vin = ? "
+                "ORDER BY observed_at DESC LIMIT 1",
+                (vin,),
+            ).fetchone()
+        else:
+            row = db.aggregate(
+                "SELECT * FROM vehicle_states ORDER BY observed_at DESC LIMIT 1"
+            ).fetchone()
     except Exception:
         return None
     if row is None:
@@ -683,11 +698,19 @@ def _latest_publish_state(db) -> Optional[Dict[str, object]]:
     }
     tire_row = row
     try:
-        queried = db.aggregate(
-            "SELECT tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states "
-            "WHERE tire_updated_at IS NOT NULL "
-            "ORDER BY tire_updated_at DESC, observed_at DESC LIMIT 1"
-        ).fetchone()
+        if vin:
+            queried = db.aggregate(
+                "SELECT tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states "
+                "WHERE vin = ? AND tire_updated_at IS NOT NULL "
+                "ORDER BY tire_updated_at DESC, observed_at DESC LIMIT 1",
+                (vin,),
+            ).fetchone()
+        else:
+            queried = db.aggregate(
+                "SELECT tire_fl, tire_fr, tire_rl, tire_rr FROM vehicle_states "
+                "WHERE tire_updated_at IS NOT NULL "
+                "ORDER BY tire_updated_at DESC, observed_at DESC LIMIT 1"
+            ).fetchone()
         if queried is not None:
             tire_row = queried
     except Exception:
@@ -698,18 +721,20 @@ def _latest_publish_state(db) -> Optional[Dict[str, object]]:
     return state
 
 
-def _vehicle_display_name(db, alias: str) -> str:
+def _vehicle_display_name(db, alias: str, vin: Optional[str] = None) -> str:
     """Display name for HA discovery: a vehicles-row field, else ``alias``.
 
     The ``vehicles`` table has no ``name`` column; try ``name`` anyway (for
     forward compatibility), then ``plate_no`` / ``vehicle_type_name``.
     """
     try:
-        row = db.aggregate(
-            "SELECT vin FROM vehicle_states ORDER BY observed_at DESC LIMIT 1"
-        ).fetchone()
-        vin = _row_value(row, "vin") if row is not None else None
-        vrow = db.vin(vin) if vin else None
+        target_vin = vin
+        if not target_vin:
+            row = db.aggregate(
+                "SELECT vin FROM vehicle_states ORDER BY observed_at DESC LIMIT 1"
+            ).fetchone()
+            target_vin = _row_value(row, "vin") if row is not None else None
+        vrow = db.vin(target_vin) if target_vin else None
         if vrow is not None:
             for key in ("name", "plate_no", "vehicle_type_name"):
                 value = _row_value(vrow, key)
@@ -732,6 +757,55 @@ def _latest_vin_charging(db) -> Tuple[Optional[object], Optional[object]]:
     if row is None:
         return None, None
     return _row_value(row, "vin"), _row_value(row, "charging")
+
+
+def _daemon_vins(db) -> List[str]:
+    """Sorted list of known VINs, falling back to ``vehicle_states``."""
+    vins: List[str] = []
+    try:
+        vins = sorted({str(r["vin"]) for r in db.vehicles() if _row_value(r, "vin")})
+    except Exception:
+        vins = []
+    if vins:
+        return vins
+    try:
+        rows = db.aggregate(
+            "SELECT DISTINCT vin FROM vehicle_states WHERE vin IS NOT NULL ORDER BY vin"
+        ).fetchall()
+        return sorted({str(_row_value(r, "vin")) for r in rows if _row_value(r, "vin")})
+    except Exception:
+        return []
+
+
+def _daemon_sampling_target(db) -> Tuple[Optional[object], bool]:
+    """Pick the sampling target across all vehicles.
+
+    If any vehicle's newest state is charging, enter charging mode for the
+    fastest cadence; otherwise pick the first vehicle deterministically.
+    """
+    vins = _daemon_vins(db)
+    if not vins:
+        return _latest_vin_charging(db)[0], False
+    first_with_state: Optional[str] = None
+    for vin in vins:
+        try:
+            row = db.aggregate(
+                "SELECT charging FROM vehicle_states WHERE vin = ? "
+                "ORDER BY observed_at DESC LIMIT 1",
+                (vin,),
+            ).fetchone()
+        except Exception:
+            continue
+        if row is None:
+            continue
+        if first_with_state is None:
+            first_with_state = vin
+        if bool(_row_value(row, "charging")):
+            return vin, True
+    if first_with_state is not None:
+        return first_with_state, False
+    vin_now, charging_now = _latest_vin_charging(db)
+    return vin_now, bool(charging_now)
 
 
 def _sampler_sleep(policy, vin, charging, failed) -> float:
@@ -778,12 +852,19 @@ def _geofence_events(fence_set, row, *, coord_system: str = "wgs84") -> Tuple:
 
 
 def _has_auth_error(report) -> bool:
-    """True when a collect report recorded an auth/token-expiry error."""
+    """True when a collect report recorded an auth/token-expiry error.
+
+    Follows :func:`xpengmate.http.rejection_for`: bare ``12001101`` is
+    ambiguous (it also reports header-phase refusals such as ``lack header``
+    and ``invalid XP-Client``) and only counts when paired with both
+    ``"token"`` and ``"expired"``.
+    """
     for err in getattr(report, "errors", ()) or ():
         low = str(err).lower()
         if any(marker in low for marker in (
-                "12010101", "12001101", "notauthenticated", "token expired",
-                "unauthorized", "http 401")):
+                "12010101", "notauthenticated", "unauthorized", "http 401")):
+            return True
+        if "token" in low and "expired" in low:
             return True
     return False
 
@@ -793,7 +874,7 @@ def _persist_refreshed_credentials(args, creds: Credentials) -> Optional[str]:
     from .credentials import write_credentials_file
 
     cred_path = getattr(args, "credentials", None)
-    if cred_path and str(cred_path).lower().endswith(".json") and creds._tee_pool is None:
+    if cred_path and str(cred_path).lower().endswith(".json"):
         write_credentials_file(cred_path, creds)
         return f"json:{cred_path}"
     vault_dir = os.environ.get("XPENG_VAULT_DIR")
@@ -861,11 +942,22 @@ def cmd_daemon(args) -> int:
     tire_stored: Optional[Dict[str, object]] = None
     sampler_policy = None
     fence_set = None
+    fence_sets_by_vin: Dict[str, FenceSet] = {}
+    mqtt_vin: Optional[str] = None
     try:
         # Adaptive sampling and geofences are opt-in (defaults off). A
         # hand-built namespace may predate these options, hence getattr.
         # An invalid geofence file is fatal BEFORE the loop: silently
         # running without fences the user asked for would be worse.
+        if getattr(args, "auto_refresh", False):
+            print(
+                "  note: --auto-refresh is enabled, but TokenRefresher has no "
+                "default live transport; automatic rotation runs only when a "
+                "custom refresher transport is injected (otherwise it fails "
+                "closed and logs a notice).",
+                file=sys.stderr,
+                flush=True,
+            )
         if getattr(args, "sampler_interval", 0):
             try:
                 sampler_policy = SamplingPolicy(args.sampler_interval)
@@ -936,48 +1028,56 @@ def cmd_daemon(args) -> int:
                 if total:
                     print(f"  pruned {total} operational row(s) older than "
                           f"{args.prune_days}d: {removed}", flush=True)
-            # Geofence transitions from the newest stored state, if it
-            # carries a position (today it does not, so this is inert).
+            # Geofence transitions are tracked independently per VIN so a
+            # multi-vehicle account never ping-pongs fence state between cars.
             # Trouble here must never kill the collector loop.
             if fence_set is not None:
                 try:
-                    grow = db.aggregate(
-                        "SELECT * FROM vehicle_states "
-                        "ORDER BY observed_at DESC LIMIT 1"
-                    ).fetchone()
                     coord_system = getattr(args, "geofence_coord_system",
                                            "wgs84")
-                    for event in _geofence_events(fence_set, grow,
-                                                  coord_system=coord_system):
-                        print(f"  geofence: {event.kind} {event.fence_id}",
-                              flush=True)
+                    for vin in _daemon_vins(db):
+                        vin_fences = fence_sets_by_vin.get(vin)
+                        if vin_fences is None:
+                            vin_fences = FenceSet(fence_set.fences)
+                            fence_sets_by_vin[vin] = vin_fences
+                        grow = db.aggregate(
+                            "SELECT * FROM vehicle_states WHERE vin = ? "
+                            "ORDER BY observed_at DESC LIMIT 1",
+                            (vin,),
+                        ).fetchone()
+                        for event in _geofence_events(
+                                vin_fences, grow, coord_system=coord_system):
+                            print(f"  geofence: {event.kind} {event.fence_id} "
+                                  f"(vin={vin})", flush=True)
                 except Exception as exc:  # never kill the loop
                     print(f"  ! geofence failed: {exc}",
                           file=sys.stderr, flush=True)
-            # Publish-only MQTT side channel: after each pass, publish the
-            # newest stored snapshot. No row yet -> publish nothing. Broker
-            # trouble must never kill the collector loop.
+            # Publish-only MQTT side channel: lock onto the first sorted VIN
+            # when vehicles are known so multi-vehicle accounts do not
+            # overwrite a single --mqtt-alias topic with alternating cars.
             if adapter is not None:
                 try:
                     if not adapter.connected:
                         adapter.connect()
+                    if mqtt_vin is None:
+                        known_vins = _daemon_vins(db)
+                        if known_vins:
+                            mqtt_vin = known_vins[0]
                     # Backfill inbound tire readings [unverified unit]
                     # into vehicle_states.tire_* on this (main) thread —
                     # the subscriber callback runs on paho's thread, and
                     # Database is single-threaded. Only a changed reading
                     # is written, so tire_updated_at is receipt-ish, not
-                    # refreshed on every publish. vin=None targets the
-                    # newest stored row (single-vehicle daemon, as in
-                    # _latest_publish_state).
+                    # refreshed on every publish.
                     if (inbound is not None and inbound.tire
                             and inbound.tire != tire_stored):
                         try:
-                            if db.add_tire_reading(None, inbound.tire):
+                            if db.add_tire_reading(mqtt_vin, inbound.tire):
                                 tire_stored = dict(inbound.tire)
                         except Exception as exc:  # never kill the loop
                             print(f"  ! mqtt tire store failed: {exc}",
                                   file=sys.stderr, flush=True)
-                    state = _latest_publish_state(db)
+                    state = _latest_publish_state(db, vin=mqtt_vin)
                     # Inbound (subscribe-side) state overlays the stored
                     # snapshot for the next publish, tire included.
                     if inbound is not None:
@@ -986,7 +1086,8 @@ def cmd_daemon(args) -> int:
                         if publisher is None:
                             publisher = StatePublisher(
                                 adapter, args.mqtt_alias,
-                                _vehicle_display_name(db, args.mqtt_alias),
+                                _vehicle_display_name(
+                                    db, args.mqtt_alias, vin=mqtt_vin),
                                 min_interval=args.mqtt_min_interval)
                         sent = publisher.sync(state)
                         print(f"  mqtt: published {sent} message(s)",
@@ -1005,7 +1106,7 @@ def cmd_daemon(args) -> int:
             sleep_s = args.interval
             if sampler_policy is not None:
                 try:
-                    vin_now, charging_now = _latest_vin_charging(db)
+                    vin_now, charging_now = _daemon_sampling_target(db)
                     if vin_now:
                         sleep_s = _sampler_sleep(
                             sampler_policy, vin_now, bool(charging_now),
@@ -1323,6 +1424,7 @@ def cmd_serve(args) -> int:
         host=args.host,
         port=int(args.port),
         default_days=int(args.days),
+        redact=bool(getattr(args, "redact", False)),
     )
     return 0
 
@@ -1336,6 +1438,8 @@ def cmd_sync_pg(args) -> int:
         argv.extend(["--tables", args.tables])
     if args.dry_run:
         argv.append("--dry-run")
+    if getattr(args, "full", False):
+        argv.append("--full")
     return pg_sync.main(argv)
 
 

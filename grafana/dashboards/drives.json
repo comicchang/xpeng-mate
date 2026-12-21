@@ -14,7 +14,7 @@
         "name": "vin",
         "label": "车辆 VIN",
         "type": "query",
-        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
         "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
         "refresh": 1,
         "includeAll": false,
@@ -27,7 +27,7 @@
       "id": 1,
       "type": "stat",
       "title": "区间行程数",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "targets": [
         {
@@ -43,7 +43,7 @@
       "id": 2,
       "type": "stat",
       "title": "区间总里程 (km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
         {
@@ -59,7 +59,7 @@
       "id": 3,
       "type": "stat",
       "title": "区间平均能耗 (kWh/km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
         {
@@ -75,7 +75,7 @@
       "id": 4,
       "type": "stat",
       "title": "区间最高车速 (km/h)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
         {
@@ -91,7 +91,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "单程距离 (km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
       "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
       "targets": [
@@ -100,7 +100,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT start_ts_ms AS time, distance AS km, assisted_distance AS assisted_km FROM trips WHERE vin = ${vin:sqlstring} AND start_ts_ms >= ${__from} AND start_ts_ms <= ${__to} ORDER BY start_ts_ms"
+          "rawSql": "SELECT to_timestamp(start_ts_ms / 1000.0) AS time, distance AS km, assisted_distance AS assisted_km FROM trips WHERE vin = ${vin:sqlstring} AND start_ts_ms >= ${__from} AND start_ts_ms <= ${__to} ORDER BY start_ts_ms"
         }
       ]
     },
@@ -108,7 +108,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "单程能耗 (kWh/km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
       "fieldConfig": { "defaults": { "unit": "kwatth" }, "overrides": [] },
       "targets": [
@@ -117,7 +117,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT start_ts_ms AS time, energy_per_distance AS kwh_per_km FROM trips WHERE vin = ${vin:sqlstring} AND energy_per_distance IS NOT NULL AND start_ts_ms >= ${__from} AND start_ts_ms <= ${__to} ORDER BY start_ts_ms"
+          "rawSql": "SELECT to_timestamp(start_ts_ms / 1000.0) AS time, energy_per_distance AS kwh_per_km FROM trips WHERE vin = ${vin:sqlstring} AND energy_per_distance IS NOT NULL AND start_ts_ms >= ${__from} AND start_ts_ms <= ${__to} ORDER BY start_ts_ms"
         }
       ]
     },
@@ -125,7 +125,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "分段行驶能耗（按日）",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
       "fieldConfig": { "defaults": { "unit": "kwatth" }, "overrides": [] },
       "targets": [
@@ -134,7 +134,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT date AS time, SUM(consumption) AS consumption_kwh FROM drive_sections WHERE vin = ${vin:sqlstring} GROUP BY date ORDER BY date"
+          "rawSql": "SELECT to_timestamp(date, 'YYYY-MM-DD') AS time, SUM(consumption) AS consumption_kwh FROM drive_sections WHERE vin = ${vin:sqlstring} GROUP BY date ORDER BY date"
         }
       ]
     },
@@ -142,7 +142,7 @@
       "id": 8,
       "type": "table",
       "title": "行程明细",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
       "targets": [
         {

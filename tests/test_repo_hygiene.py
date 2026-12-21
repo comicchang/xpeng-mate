@@ -61,6 +61,7 @@ class TestRepoHygiene(unittest.TestCase):
             "artifacts/probe.bin",
             ".venv/bin/python",
             ".omp/state.json",
+            "opencode.json",
         )
         proc = subprocess.run(
             ["git", "-c", "core.excludesFile=/dev/null", "check-ignore", "-v", *probes],
@@ -165,6 +166,36 @@ class TestRepoHygiene(unittest.TestCase):
             missing,
             [],
             f"Top-level directories missing from README.md layout table: {missing}",
+        )
+
+    def test_version_consistency(self):
+        import json
+
+        pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+        m_pyproj = re.search(r'^version\s*=\s*"([^"]+)"', pyproject, flags=re.M)
+        self.assertIsNotNone(m_pyproj, "Missing version in pyproject.toml")
+        ver_pyproject = m_pyproj.group(1)
+
+        init_py = (REPO / "src" / "xpengmate" / "__init__.py").read_text(encoding="utf-8")
+        m_init = re.search(r'^__version__\s*=\s*"([^"]+)"', init_py, flags=re.M)
+        self.assertIsNotNone(m_init, "Missing __version__ in src/xpengmate/__init__.py")
+        ver_init = m_init.group(1)
+
+        manifest = json.loads(
+            (REPO / "custom_components" / "xpeng_mate" / "manifest.json").read_text(encoding="utf-8")
+        )
+        ver_manifest = manifest.get("version")
+
+        compose = (REPO / "docker-compose.yml").read_text(encoding="utf-8")
+        compose_tags = re.findall(r"^\s*image:\s*xpengmate:(\S+)", compose, flags=re.M)
+        self.assertTrue(compose_tags, "No xpengmate image tags found in docker-compose.yml")
+
+        self.assertEqual(ver_init, ver_pyproject, "xpengmate.__version__ != pyproject.toml version")
+        self.assertEqual(ver_manifest, ver_pyproject, "HA manifest.json version != pyproject.toml version")
+        self.assertEqual(
+            set(compose_tags),
+            {ver_pyproject},
+            f"docker-compose.yml image tags {compose_tags} != pyproject.toml version {ver_pyproject}",
         )
 
 

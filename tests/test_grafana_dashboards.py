@@ -39,9 +39,10 @@ REPO = Path(__file__).resolve().parents[1]
 STORAGE_PY = REPO / "src" / "xpengmate" / "storage.py"
 DASH_DIR = REPO / "grafana" / "dashboards"
 PROVISIONING_YML = REPO / "grafana" / "provisioning" / "dashboards.yml"
+DATASOURCES_YML = REPO / "grafana" / "provisioning" / "datasources.yml"
 
 EXPECTED_DASHBOARDS = {"overview", "drives", "charges", "states"}
-DS_PLACEHOLDER = "${DS_XPENG_POSTGRES}"
+DS_PLACEHOLDER = "xpeng-postgres"
 DASHBOARD_PANEL_TYPES = {"stat", "timeseries", "table"}
 
 # Words that can appear bare in the SQL dashboards use. Function calls are
@@ -402,6 +403,26 @@ class ProvisioningFileTests(unittest.TestCase):
         path = self._providers()[0]["options"]["path"]
         self.assertTrue(path.endswith("/xpeng-mate"), path)
         self.assertTrue(DASH_DIR.is_dir())
+
+    def test_datasource_uid_matches_dashboards_without_placeholder(self):
+        self.assertTrue(DATASOURCES_YML.is_file())
+        ds_lines = [
+            ln.strip() for ln in DATASOURCES_YML.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        uid_lines = [ln for ln in ds_lines if ln.startswith("uid:")]
+        self.assertEqual(len(uid_lines), 1)
+        ds_uid = uid_lines[0].split(":", 1)[1].strip()
+        self.assertEqual(ds_uid, DS_PLACEHOLDER)
+        self.assertNotIn("${", ds_uid)
+        for name, dash in load_dashboards().items():
+            with self.subTest(dashboard=name):
+                for var in dash["templating"]["list"]:
+                    self.assertEqual(var["datasource"]["uid"], ds_uid)
+                    self.assertNotIn("${", var["datasource"]["uid"])
+                for panel in dash["panels"]:
+                    self.assertEqual(panel["datasource"]["uid"], ds_uid)
+                    self.assertNotIn("${", panel["datasource"]["uid"])
 
 
 if __name__ == "__main__":

@@ -186,14 +186,43 @@ def upsert_sql(spec: TableSpec) -> str:
         _quote(spec.name), columns, placeholders, conflict, action)
 
 
+def _pg_watermark(pg_conn, spec: TableSpec) -> Optional[object]:
+    """Return ``MAX(time_column)`` from target PG table, or ``None``.
+
+    Gracefully returns ``None`` when the cursor does not expose ``fetchone``
+    or yields no non-null watermark (e.g. empty table or minimal fake cursor),
+    so callers fall back to a full sync without breaking existing fakes.
+    """
+    if not spec.time_column:
+        return None
+    query = "SELECT MAX({}) FROM {}".format(
+        _quote(spec.time_column), _quote(spec.name))
+    with pg_conn.cursor() as cur:
+        cur.execute(query)
+        fetchone = getattr(cur, "fetchone", None)
+        if not callable(fetchone):
+            return None
+        row = fetchone()
+    if not row:
+        return None
+    return row[0]
+
+
 def _aligned_rows(conn: sqlite3.Connection, spec: TableSpec,
-                  present: Sequence[str], batch_size: int):
+                  present: Sequence[str], batch_size: int,
+                  watermark: Optional[object] = None):
     order = spec.time_column if spec.time_column in present else spec.key[0]
     assert order is not None
+    where_sql = ""
+    params: Tuple[object, ...] = ()
+    if watermark is not None and spec.time_column and spec.time_column in present:
+        where_sql = " WHERE {} >= ?".format(_quote(spec.time_column))
+        params = (watermark,)
     cursor = conn.execute(
-        "SELECT {} FROM {} ORDER BY {}".format(
+        "SELECT {} FROM {}{} ORDER BY {}".format(
             ", ".join(_quote(col) for col in present),
-            _quote(spec.name), _quote(order)))
+            _quote(spec.name), where_sql, _quote(order)),
+        params)
     index = {col: spec.columns.index(col) for col in present}
     width = len(spec.columns)
     while True:
@@ -208,7 +237,8 @@ def _aligned_rows(conn: sqlite3.Connection, spec: TableSpec,
 
 
 def sync(sqlite_conn: sqlite3.Connection, pg_conn, specs: Sequence[TableSpec],
-         batch_size: int = 500) -> Dict[str, Dict[str, int]]:
+         batch_size: int = 500, *,
+         incremental: bool = True) -> Dict[str, Dict[str, int]]:
     declared = {spec.name: source_columns(sqlite_conn, spec) for spec in specs}
     with pg_conn.cursor() as cur:
         for spec in specs:
@@ -224,11 +254,15 @@ def sync(sqlite_conn: sqlite3.Connection, pg_conn, specs: Sequence[TableSpec],
         results[spec.name] = outcome
         if not present or not set(spec.key) <= set(present):
             continue
+        watermark: Optional[object] = None
+        if incremental and spec.time_column and spec.time_column in present:
+            watermark = _pg_watermark(pg_conn, spec)
         key_positions = [spec.columns.index(col) for col in spec.key]
         statement = upsert_sql(spec)
         batch: List[Tuple[object, ...]] = []
         with pg_conn.cursor() as cur:
-            for row in _aligned_rows(sqlite_conn, spec, present, batch_size):
+            for row in _aligned_rows(sqlite_conn, spec, present, batch_size,
+                                     watermark=watermark):
                 if any(row[pos] is None for pos in key_positions):
                     outcome["skipped"] += 1
                     continue
@@ -269,6 +303,9 @@ def build_parser() -> argparse.ArgumentParser:
                              + ", ".join(sorted(SPECS_BY_NAME)))
     parser.add_argument("--batch-size", type=int, default=500,
                         help="rows per INSERT batch (default: 500)")
+    parser.add_argument("--full", action="store_true",
+                        help="force a full sync instead of incremental "
+                             "watermark sync")
     parser.add_argument("--dry-run", action="store_true",
                         help="print per-table counts/time ranges only; "
                              "needs no XPENG_PG_DSN and no psycopg")
@@ -340,7 +377,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 1
         try:
             results = sync(source, pg_conn, specs,
-                           batch_size=args.batch_size)
+                           batch_size=args.batch_size,
+                           incremental=not args.full)
         except Exception as exc:
             print("sync failed: {}".format(exc), file=sys.stderr)
             return 1

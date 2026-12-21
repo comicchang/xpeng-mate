@@ -3,7 +3,7 @@
 Design contract: see ``docs/architecture.md`` §4 and ``docs/SANITIZATION.md``:
 §3 step 4 (the five user-visible states), §4.1 (AEAD record reusing
 ``crypto.gcm_encrypt``, external master key, deletion) and §4.3 (refresh state
-machine). Acceptance conditions: ``03-风险与合规红线.md`` §5 items 1-4.
+machine). Acceptance conditions: ``docs/SANITIZATION.md``.
 
 On-disk format, one file per profile at ``<vault_dir>/<profile>.xpvault``::
 
@@ -219,10 +219,13 @@ def _decode_record(plaintext: bytes) -> Tuple[str, Credentials]:
     if status not in STATUSES:
         raise VaultFormatError(f"decrypted record has unknown status {status!r}")
     fields = payload["fields"]
-    if not isinstance(fields, dict) or set(fields) != _FIELD_SET:
+    if not isinstance(fields, dict):
+        raise VaultFormatError("decrypted record: 'fields' is not an object")
+    unknown = sorted(set(fields) - _FIELD_SET)
+    if unknown:
         raise VaultFormatError(
-            "decrypted record does not carry exactly the credential fields "
-            "this build knows; the Vault was written by a different version")
+            "decrypted record carries unknown credential field(s): "
+            + ", ".join(unknown))
     pool = None
     tee = payload["tee_pool"]
     if tee is not None:
@@ -253,13 +256,18 @@ def _atomic_write(target: Path, data: bytes) -> None:
     fd, tmp_name = tempfile.mkstemp(dir=str(directory),
                                     prefix=f".{target.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "wb") as handle:
+        handle = os.fdopen(fd, "wb")
+        fd = -1
+        with handle:
             os.fchmod(handle.fileno(), 0o600)
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, target)
     except BaseException:
+        if fd != -1:
+            with contextlib.suppress(OSError):
+                os.close(fd)
         with contextlib.suppress(FileNotFoundError):
             os.unlink(tmp_name)
         raise

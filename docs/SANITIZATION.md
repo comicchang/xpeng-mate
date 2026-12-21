@@ -58,10 +58,10 @@ python3 scripts/redline_scan.py --literals "$PRIVATE_LITERALS"
 | 类别 | 路径 | 最大豁免数 | 理由 |
 | --- | --- | ---: | --- |
 | R11 | `src/xpengmate/signing.py` | 1 | 公开常量：空 JSON 请求体的 MD5（iOS 回退路径） |
-| R11 | `tests/test_credentials.py` | 1 | 测试向量：固定应用常量的 SHA-256 摘要 |
 | R11 | `tests/test_crypto_signing.py` | 6 | 测试向量：SHA-256 摘要与 NIST AES-GCM 向量 |
 | R11 | `tests/test_http_cli.py` | 1 | 测试夹具：占位设备 ID |
 | R13 | `tests/test_credentials.py` | 3 | 测试夹具：文档示例 UUID 与哨兵 UUID |
+| R11 | `.github/workflows/hacs.yml` | 2 | 固定版本的 GitHub Action 提交 SHA（`hacs/action`、`home-assistant/actions/hassfest`） |
 
 **严格零命中口径：**
 
@@ -70,15 +70,14 @@ python3 scripts/redline_scan.py --literals "$PRIVATE_LITERALS"
 - **车主数据不可豁免**：凭据、token、VIN、UID、设备标识、TEE 密钥池等任何形态的命中，均不得列入豁免表。
 - **增补豁免**：新增或修改豁免条目须在 PR 中说明理由并获得维护者同意。不得为通过扫描而修改豁免表或扫描器。
 
-## 4. 应用内静态常量（R12，二类政策）
+## 4. 应用内静态常量与零密钥政策（R12，二类政策）
 
-适用范围：从公开分发的 App 二进制中恢复的静态常量，包括 App Group 解密密钥、生产服务基址，以及功能必需的其他应用级常量。
+自 v0.4.0 起，本仓库遵循**零密钥**政策：**不分发**任何解密密钥、签名密钥或盐值（零 `app_secret`、零 `salt.key`、零 App Group/MMKV 解密密钥、零用户令牌）。
 
-- **性质**：这些常量对所有安装同一版本 App 的用户相同，不对应任何车主账号、设备或会话，不是用户凭据。
-- **保留理由**：解密 App Group 中的登录态文件、计算请求签名等功能所必需。公开 App 即可提取，删除不提升安全性，只会破坏功能。
-- **集中方式**：字面量只允许出现在 `src/xpengmate/constants.py`。其余模块与测试引用该模块，不复制明文；测试以摘要值（如 SHA-256）固定常量。
-- **来源披露**：常量来源与性质在 [NOTICE](../NOTICE) 中披露。
-- **边界**：车主凭据（token、refresh token、uid、VIN、设备 ID、TEE 密钥池）不适用本政策，按红线处理，禁止入库。
+- **保留范围**：`src/xpengmate/constants.py` 仅保留公开生产 API 域名（`PRODUCTION_BASE`）与运行时环境变量名（`XPENG_APPGROUP_KEY`），不含任何密钥字面量。
+- **用户侧注入**：解密本人设备 App Group plist、MMKV 或计算请求签名所需的全部应用级与用户级参数，均由使用者通过 [`scripts/extract/extract_from_package.py`](../scripts/extract/extract_from_package.py) 从本人合法持有的 IPA / APK / 设备备份中在本地离线提取，并于运行时通过命令行参数、环境变量、本地 `0600` 配置文件或加密 Vault 注入。
+- **集中与披露**：公开常量仅允许出现在 `src/xpengmate/constants.py`；政策与来源说明与 [NOTICE](../NOTICE) §1 保持 100% 一致。
+- **边界**：车主凭据（token、refresh token、uid、VIN、设备 ID、TEE 密钥池）与厂商密钥材料均按红线处理，禁止入库。
 
 ## 5. 新增代码与文档的脱敏策略
 

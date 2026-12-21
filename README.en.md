@@ -29,11 +29,11 @@ Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture
 
 - **Local Telemetry Archive with `raw_json`**: Collects vehicle metadata, live snapshots (odometer, SoC, range, charging, locks, HVAC, lat/lon, TPMS tire pressures), trip backfills & track points, charging sessions/samples, and daily energy reports into SQLite so derived metrics can always be recomputed offline.
 - **Built-In Lightweight Web Dashboard & Offline SVG Reports**:
-  - `xpengmate serve` (and `docker compose --profile web`): zero-dependency read-only HTTP dashboard serving `/`, `/api/status`, and `/healthz` (`127.0.0.1:8080` by default).
+  - `xpengmate serve` (and `docker compose --profile web`): zero-dependency read-only HTTP dashboard bound to `127.0.0.1:8080` by default (override via `XPENG_BIND_ADDR`), serving `/`, `/api/status`, and `/healthz`; pass `--redact` to omit VIN, license plate, and coordinates from `/api/status`.
   - `xpengmate html`: single-file air-gap HTML report with inline SVG charts (zero external CDN/fonts/scripts), including **4-corner tire pressure trends**, **charging power/SoC curves**, and an **offline SVG trip route map**.
 - **One-Command Docker Compose + Grafana Stack**: Multi-stage `Dockerfile`, `docker-compose.yml`, 4 pre-built Grafana dashboards (Overview, Drives, Charges, States & Tire Pressures), PostgreSQL datasource provisioning, and idempotent SQLite-to-PostgreSQL sync (`xpengmate sync-pg` / `scripts/grafana_pg_sync.py`).
 - **Smart Collector Daemon (`daemon`)**:
-  - `--auto-refresh`: rotates expired tokens via `TokenRefresher` / `decide_refresh_failure` and atomically persists `0600` JSON or Vault (keeps 90-day refresh tokens alive across transient network drops).
+  - `--auto-refresh`: rotates expired tokens via `TokenRefresher` / `decide_refresh_failure` and atomically persists `0600` JSON or Vault (keeps 90-day refresh tokens alive across transient network drops); **requires an injected refresh transport and fails closed when none is wired**.
   - `--sampler-interval`: Adaptive polling via `SamplingPolicy` (faster while charging, relaxed while idle, jittered per VIN).
   - `--geofence-file` & `--geofence-coord-system {wgs84,gcj02}`: Local geofence entry/exit evaluation with pure-stdlib GCJ-02 ↔ WGS84 conversion (`xpengmate geofence {list,add,remove}`).
   - `--prune-days`: Rolling retention cleanup for operational snapshots without touching trips, charging, or energy history.
@@ -75,6 +75,26 @@ Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture
 
 ---
 
+## Capability Matrix
+
+| Capability | iOS | Android | Status Notes |
+| --- | :---: | :---: | --- |
+| Static config extraction from your own APK/IPA (`extract_from_package.py`) | ✅ | ✅ | Pure-stdlib read-only APK/DEX/IPA parser (detects FairPlay / packer stubs; zero bundled vendor keys) |
+| Credential extraction: unencrypted local backup (`import-backup`) | ✅ | — | No jailbreak required; offline `Manifest.db` parsing exports plist & `tee_store/` |
+| Credential extraction: device local storage (`parse_ios_creds` / `parse_mmkv`) | ✅ | ◐ | iOS plist decryption implemented; offline MMKV / `tee` scripts provided for Android, auto-loader pending device verification |
+| Manual credentials (JSON / `.env`) & Encrypted Vault | ✅ | ✅ | Cross-platform; Vault requires `[crypto]` and an external 32-byte master key |
+| Request signing (two-pass HMAC) & `XP-Authorization` | ✅ | ✅ | Core signing is stdlib-only; `XP-Authorization` requires `[crypto]` |
+| Snapshots / trip tracks / charging curves / energy / TPMS trends | ✅ | ✅ | Full SQLite archive + offline SVG charts + built-in `serve` dashboard; uncalibrated units explicitly marked `unconfirmed` |
+| Geofencing (GCJ-02 ↔ WGS84) & `geofence` CLI | ✅ | ✅ | Lat/lon columns in `vehicle_states`; `daemon --geofence-coord-system gcj02` ready out of the box |
+| Grafana dashboards (4, incl. TPMS) + `sync-pg` | ✅ | ✅ | `xpengmate sync-pg` / `scripts/grafana_pg_sync.py` + Docker Compose `--profile grafana` |
+| MQTT publishing + own-broker subscription (exp. backoff) | ✅ | ✅ | `daemon --mqtt-broker` / `--mqtt-subscribe-topics` (requires `[mqtt]`); OEM broker not yet verified |
+| Home Assistant integration (HACS & hassfest green) | ✅ | ✅ | `sqlite` read-only bridge & `offline` preview; live control pending device-window verification |
+| Token auto-refresh (`TokenRefresher`) & 3-step login (`LoginFlow`) | ◐ | ◐ | Library rotation logic, `daemon --auto-refresh`, `LoginFlow` state machine & `login` guide implemented; refresh transport must be injected (fail-closed otherwise) |
+
+Legend: ✅ Implemented (code & offline tests complete) | ◐ Pipeline implemented, awaiting device verification or external transport | ❌ Not implemented / stub.
+
+---
+
 ## Quick Start
 
 ### Option 1: Docker Compose (Recommended)
@@ -92,7 +112,7 @@ docker compose logs -f collector
 docker compose --profile grafana up -d
 # Open http://localhost:3000 (default admin / admin)
 
-# 4. Optional built-in lightweight Web Dashboard (zero Grafana/Postgres)
+# 4. Optional built-in lightweight Web Dashboard (zero Grafana/Postgres; binds 127.0.0.1 by default, override via XPENG_BIND_ADDR)
 docker compose --profile web up -d
 # Open http://localhost:8080 (offline HTML dashboard + /api/status + /healthz)
 
@@ -138,6 +158,8 @@ xpengmate geofence add --file fences.json --id home --name Home --lat 31.23 --lo
 # Render a self-contained HTML report (or launch the built-in read-only Web Dashboard)
 xpengmate --db xpengmate.db html --out xpengmate-report.html
 xpengmate --db xpengmate.db serve --host 127.0.0.1 --port 8080
+# Pass --redact to omit VIN, license plate, and coordinates from /api/status
+xpengmate --db xpengmate.db serve --host 127.0.0.1 --port 8080 --redact
 
 # Sync SQLite to PostgreSQL for Grafana dashboards (requires [postgres] extra)
 XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' xpengmate --db xpengmate.db sync-pg
@@ -145,13 +167,68 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' xpengmate --db x
 
 ---
 
-## Home Assistant Setup (HACS)
+## CLI Command Reference (22 subcommands)
 
+| Command | Purpose | Network | Writes DB |
+| --- | --- | :---: | :---: |
+| `vehicles` | List vehicles and upsert into `vehicles` | Yes | Yes |
+| `state` | Collect one live snapshot per vehicle | Yes | Yes |
+| `trips` | Backfill trips by window (`--since` / `--until` / `--details`) | Yes | Yes |
+| `charging` | Collect the latest charging sessions per vehicle | Yes | Yes |
+| `energy` | Fetch daily energy reports (`--days` / `--end-date`) | Yes | Yes |
+| `collect` | Run one full cycle (state + charging + trips + optional energy) | Yes | Yes |
+| `daemon` | Loop collection (`--interval`, `--sampler-interval`, `--auto-refresh`, `--geofence-file`, `--geofence-coord-system`, `--prune-days`, `--mqtt-*`) | Yes | Yes |
+| `html` | Render a single-file offline HTML report (inline SVG: TPMS / charging curves / trip track) | No | No |
+| `serve` | Launch the zero-dependency read-only Web Dashboard (`/`, `/api/status`, `/healthz`; defaults to `127.0.0.1:8080`; supports `--redact`) | No | No |
+| `sync-pg` | Idempotently sync SQLite to PostgreSQL for Grafana (supports `--dry-run`) | No* | No |
+| `geofence` | Manage local `0600` geofence JSON (`list` / `add` / `remove`; `--coord-system gcj02` auto-converts to WGS84) | No | No |
+| `login` | Print the 3-step SMS + captcha login protocol guide & backup import recommendation | No | No |
+| `report` | Print terminal JSON summary | No | No |
+| `export` | Export `trips` / `charging` / `summary` as CSV or JSON | No | No |
+| `prune` | Prune operational snapshots by retention (`--dry-run`; never deletes trips/charging/energy) | No | Yes |
+| `endpoints` | Print the endpoint registry with provenance markers | No | No |
+| `check` | Validate credentials and build signing headers offline (rejects placeholders, exit 1) | No | No |
+| `dry-run` | Print redacted signed requests without sending network traffic | No | No |
+| `doctor` | Environment & DB diagnostics (optional `--probe-network` for one live probe) | No* | No |
+| `import-backup` | Extract credentials offline from an unencrypted iOS backup to `0700/0600` staging | No | No |
+| `import-vault` | Seal a credentials file into an encrypted Vault profile | No | No |
+| `vault-status` | Inspect Vault profile metadata (never prints secret values) | No | No |
+
+Global flags (accepted before or after subcommands): `-c/--credentials`, `--db`, `--base-url`, `--scheme {ios,android}`, `--client-type`, `--app-id`, `--app-secret`, `--timeout`, `--json`, `--version`.
+
+\* `sync-pg` connects only to your configured PostgreSQL DSN; `doctor` touches the network only with `--probe-network`.
+
+---
+
+## Home Assistant Integration (HACS)
+
+Located at `custom_components/xpeng_mate/` (domain `xpeng_mate`) with **English (`en`)** and **Simplified Chinese (`zh-Hans`)** translations, compatible with HACS custom repositories.
+
+### Installation
+
+**Option A: HACS (Recommended)**
 1. In Home Assistant, open **HACS → ⋮ → Custom repositories**.
 2. Add `https://github.com/comicchang/xpeng-mate` as category **Integration**.
 3. Install **XPengMate** and restart Home Assistant.
 4. Go to **Settings → Devices & Services → Add Integration** and search for **XPengMate**.
-5. Choose **`sqlite`** transport and point `db_path` to your `xpengmate.db` for live read-only telemetry (or use `xpengmate daemon --mqtt-broker ...` for MQTT Discovery).
+
+**Option B: Manual**
+Copy `custom_components/xpeng_mate/` into your Home Assistant config directory's `custom_components/xpeng_mate/` and restart.
+
+### Transport Modes
+
+- **`sqlite` (recommended, read-only bridge)**: Point `db_path` to the `xpengmate.db` maintained by `xpengmate daemon` (optional `vin` filter). Reads live battery, range, charging, locks, HVAC, and tire pressures read-only without extra API calls or duplicating tokens in HA; all mutating control routes remain blocked (`sendable=False`).
+- **`offline` (preview)**: Validates plaintext XML under `data_dir/shared_prefs/` without opening network sockets and returns redacted dry-run envelopes (entity values remain unknown).
+- **MQTT Discovery (alternative)**: Use `xpengmate daemon --mqtt-broker ... --mqtt-alias ...` to publish telemetry and tire pressures via Home Assistant MQTT Discovery.
+
+### Entities & Control Services
+
+- **Sensors (8)**: `battery`, `range`, `charge_status`, `location`, plus 4 TPMS tire pressure sensors (FL / FR / RL / RR, raw values marked `unverified`).
+- **Binary sensors (3)**: `is_locked`, `is_charging`, `is_plugged_in`.
+- **Control entities (3)**: `lock.door_lock`, `climate.air_conditioning` (16–32 °C, step 0.5), `switch.charging`.
+- **Control services (8)**: `find_vehicle`, `whistle`, `double_flash`, `open_trunk`, `close_trunk`, `start_vehicle`, `start_charging`, `stop_charging`.
+
+> **Safety Gate (`ControlGate`)**: Every mutating command passes through `ControlGate` and is **denied by default**. Commands are dispatched only when `XPENG_CONTROL_ENABLED=1`, explicitly listed in `XPENG_CONTROL_ALLOW`, and paired with a device-verified transport. Receipt confirmation checks target value direction via `CarLink`. See [docs/DEVICE-WINDOW-RUNBOOK.md](docs/DEVICE-WINDOW-RUNBOOK.md) for the verification procedure.
 
 ---
 

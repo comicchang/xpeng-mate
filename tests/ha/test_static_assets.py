@@ -61,7 +61,7 @@ class TestManifestAndHacs(unittest.TestCase):
                     "iot_class", "issue_tracker", "requirements", "version"):
             self.assertIn(key, manifest)
         self.assertTrue(manifest["config_flow"])
-        self.assertEqual(manifest["iot_class"], "cloud_polling")
+        self.assertEqual(manifest["iot_class"], "local_polling")
         import xpengmate
 
         self.assertEqual(manifest["version"], xpengmate.__version__)
@@ -137,8 +137,25 @@ class TestTranslations(unittest.TestCase):
         self.assertEqual(set(entries), expected)
         self.assertTrue(all(v == "{}" for v in entries.values()))
 
-        # services are registered in code
-        self.assertEqual(init_src.count("hass.services.async_register(DOMAIN"), 8)
+        # services are registered in code via _CONTROL_SERVICES
+        import ast
+
+        tree = ast.parse(init_src)
+        declared_services: set[str] | None = None
+        for node in tree.body:
+            if (
+                isinstance(node, ast.AnnAssign)
+                and isinstance(node.target, ast.Name)
+                and node.target.id == "_CONTROL_SERVICES"
+                and node.value is not None
+            ):
+                declared_services = set(ast.literal_eval(node.value))
+            elif isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "_CONTROL_SERVICES":
+                        declared_services = set(ast.literal_eval(node.value))
+        self.assertEqual(declared_services, expected)
+        self.assertIn("hass.services.async_register(", init_src)
 
         # strings.json services section matches the declared set with name+description
         self.assertEqual(set(services), expected)

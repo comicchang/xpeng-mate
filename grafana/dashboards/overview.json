@@ -14,7 +14,7 @@
         "name": "vin",
         "label": "车辆 VIN",
         "type": "query",
-        "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+        "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
         "query": "SELECT DISTINCT vin AS __value, vin AS __text FROM vehicles ORDER BY vin",
         "refresh": 1,
         "includeAll": false,
@@ -27,7 +27,7 @@
       "id": 1,
       "type": "stat",
       "title": "当前电量 SOC (%)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "targets": [
         {
@@ -43,7 +43,7 @@
       "id": 2,
       "type": "stat",
       "title": "当前总里程 (km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
       "targets": [
         {
@@ -59,7 +59,7 @@
       "id": 3,
       "type": "stat",
       "title": "当前续航里程 (km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
       "targets": [
         {
@@ -75,7 +75,7 @@
       "id": 4,
       "type": "stat",
       "title": "最近一次驻车耗电 (kWh)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
       "targets": [
         {
@@ -91,7 +91,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "电量 SOC 趋势 (%)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
       "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
       "targets": [
@@ -100,7 +100,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT observed_at AS time, battery_soc AS soc FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, battery_soc AS soc FROM vehicle_states WHERE vin = ${vin:sqlstring} AND battery_soc IS NOT NULL AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
         }
       ]
     },
@@ -108,7 +108,7 @@
       "id": 6,
       "type": "timeseries",
       "title": "总里程与可用续航趋势 (km)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
       "fieldConfig": { "defaults": { "unit": "lengthkm" }, "overrides": [] },
       "targets": [
@@ -117,7 +117,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT observed_at AS time, total_mileage AS mileage, available_distance AS range_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
+          "rawSql": "SELECT to_timestamp(observed_at) AS time, total_mileage AS mileage, available_distance AS range_km FROM vehicle_states WHERE vin = ${vin:sqlstring} AND observed_at >= ${__from} / 1000.0 AND observed_at <= ${__to} / 1000.0 ORDER BY observed_at"
         }
       ]
     },
@@ -125,7 +125,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "驻车耗电趋势 (kWh / 日)",
-      "datasource": { "type": "grafana-postgresql-datasource", "uid": "${DS_XPENG_POSTGRES}" },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "xpeng-postgres" },
       "gridPos": { "h": 9, "w": 24, "x": 0, "y": 13 },
       "fieldConfig": { "defaults": { "unit": "kwatth" }, "overrides": [] },
       "targets": [
@@ -134,7 +134,7 @@
           "format": "time_series",
           "rawQuery": true,
           "editorMode": "code",
-          "rawSql": "SELECT date AS time, parking_consumption AS parking_kwh, drive_consumption AS drive_kwh FROM energy_reports WHERE vin = ${vin:sqlstring} ORDER BY date"
+          "rawSql": "SELECT to_timestamp(date, 'YYYY-MM-DD') AS time, parking_consumption AS parking_kwh, drive_consumption AS drive_kwh FROM energy_reports WHERE vin = ${vin:sqlstring} ORDER BY date"
         }
       ]
     }

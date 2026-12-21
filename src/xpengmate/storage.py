@@ -458,8 +458,17 @@ class Database:
 
     path: Path
 
-    def __init__(self, path: Union[str, Path], create: bool = True):
+    def __init__(self, path: Union[str, Path], create: bool = True,
+                 read_only: bool = False):
         """Open the database.
+
+        ``read_only=True`` opens an existing file strictly read-only via the
+        SQLite ``mode=ro`` URI and sets ``PRAGMA query_only=ON``. It creates
+        nothing, does not touch ``journal_mode``, runs no migrations or version
+        stamps, and does not alter file permissions. A missing file raises
+        ``FileNotFoundError``. A missing ``meta`` table is safely skipped
+        during the schema-version check; a newer schema version is still
+        refused with :class:`SchemaVersionError`.
 
         ``create=False`` collects nothing: no mkdir, no ``journal_mode=WAL``
         (which rewrites the file header), no ``CREATE TABLE``. That is what a
@@ -486,6 +495,21 @@ class Database:
         # daemon leaks a file descriptor per unclosed pass otherwise.
         self._closed = False
         self._close_error: Optional[BaseException] = None
+        if read_only:
+            if not self.path.exists():
+                raise FileNotFoundError(
+                    f"{self.path} does not exist (opened with read_only=True)")
+            uri = f"{self.path.resolve().as_uri()}?mode=ro"
+            self._conn = sqlite3.connect(uri, uri=True, timeout=30.0,
+                                         isolation_level=None)
+            try:
+                self._conn.row_factory = sqlite3.Row
+                self._conn.execute("PRAGMA query_only=ON")
+                self._check_schema_version(allow_missing_meta=True)
+            except BaseException:
+                self.close_quietly()
+                raise
+            return
         if not create and not self.path.exists():
             raise FileNotFoundError(
                 f"{self.path} does not exist (opened with create=False)")
@@ -562,7 +586,7 @@ class Database:
         self._migrate_columns()
         self._stamp_schema_version()
 
-    def _check_schema_version(self) -> None:
+    def _check_schema_version(self, *, allow_missing_meta: bool = False) -> None:
         """Refuse to open a database written by a newer build.
 
         Opening is the dangerous moment: an older build running against a
@@ -571,8 +595,13 @@ class Database:
         is the difference between "your binary is old" and "your data is
         silently wrong".
         """
-        row = self._conn.execute(
-            "SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        try:
+            row = self._conn.execute(
+                "SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        except sqlite3.OperationalError as exc:
+            if allow_missing_meta and "no such table" in str(exc).lower():
+                return
+            raise
         if row is None:
             return                       # fresh database
         found = _int_or_none(row["value"])

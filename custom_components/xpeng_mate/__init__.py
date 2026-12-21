@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
@@ -25,6 +27,52 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.SWITCH,
 ]
+
+_CONTROL_SERVICES: tuple[str, ...] = (
+    "find_vehicle",
+    "whistle",
+    "double_flash",
+    "open_trunk",
+    "close_trunk",
+    "start_vehicle",
+    "start_charging",
+    "stop_charging",
+)
+
+
+def _resolve_client(hass: HomeAssistant, call: Any) -> XPengClient:
+    """Resolve the target XPengClient dynamically from active config entries."""
+    entries = hass.data.get(DOMAIN, {})
+    if not entries:
+        raise HomeAssistantError("No active XPengMate config entries loaded")
+
+    call_data = getattr(call, "data", None) or {}
+    entry_id = call_data.get("entry_id")
+    if entry_id is not None:
+        entry_data = entries.get(entry_id)
+        if entry_data is None:
+            raise HomeAssistantError(
+                f"XPengMate config entry '{entry_id}' is not loaded"
+            )
+        return entry_data["client"]
+
+    if len(entries) == 1:
+        return next(iter(entries.values()))["client"]
+
+    _LOGGER.debug(
+        "XPeng: multiple entries loaded without entry_id; routing to first active entry"
+    )
+    return next(iter(entries.values()))["client"]
+
+
+def _make_service_handler(hass: HomeAssistant, method_name: str) -> Any:
+    """Build a domain-level service handler bound to a client method name."""
+
+    async def _handle_service(call: Any) -> None:
+        client = _resolve_client(hass, call)
+        await getattr(client, method_name)()
+
+    return _handle_service
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -112,43 +160,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # --- Register custom services ---------------------------------------
-    # Handlers resolve the client at call time from hass.data so that
-    # multiple config entries do not stale-bind to a previous client.
-    _entry_id = entry.entry_id
-
-    async def async_handle_find_vehicle(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_find_vehicle()
-
-    async def async_handle_whistle(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_whistle()
-
-    async def async_handle_double_flash(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_double_flash()
-
-    async def async_handle_open_trunk(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_open_trunk()
-
-    async def async_handle_close_trunk(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_close_trunk()
-
-    async def async_handle_start_vehicle(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_start_vehicle()
-
-    async def async_handle_start_charging(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_start_charging()
-
-    async def async_handle_stop_charging(call):
-        await hass.data[DOMAIN][_entry_id]["client"].async_stop_charging()
-
-    hass.services.async_register(DOMAIN, "find_vehicle", async_handle_find_vehicle)
-    hass.services.async_register(DOMAIN, "whistle", async_handle_whistle)
-    hass.services.async_register(DOMAIN, "double_flash", async_handle_double_flash)
-    hass.services.async_register(DOMAIN, "open_trunk", async_handle_open_trunk)
-    hass.services.async_register(DOMAIN, "close_trunk", async_handle_close_trunk)
-    hass.services.async_register(DOMAIN, "start_vehicle", async_handle_start_vehicle)
-    hass.services.async_register(DOMAIN, "start_charging", async_handle_start_charging)
-    hass.services.async_register(DOMAIN, "stop_charging", async_handle_stop_charging)
+    # --- Register domain-level custom services --------------------------
+    # Handlers resolve the active client from hass.data at call time so
+    # multiple config entries never stale-bind to an unloaded entry.
+    for svc_name in _CONTROL_SERVICES:
+        if not hass.services.has_service(DOMAIN, svc_name):
+            hass.services.async_register(
+                DOMAIN,
+                svc_name,
+                _make_service_handler(hass, f"async_{svc_name}"),
+            )
 
     return True
 
@@ -160,21 +181,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        entry_data = hass.data[DOMAIN].pop(entry.entry_id, None)
+        entry_data = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
         if entry_data is not None:
             coordinator: DataUpdateCoordinator = entry_data["coordinator"]
             await coordinator.async_shutdown()
         # Unregister services if this was the last entry
         if not hass.data.get(DOMAIN):
-            for svc_name in (
-                "find_vehicle",
-                "whistle",
-                "double_flash",
-                "open_trunk",
-                "close_trunk",
-                "start_vehicle",
-                "start_charging",
-                "stop_charging",
-            ):
+            for svc_name in _CONTROL_SERVICES:
                 hass.services.async_remove(DOMAIN, svc_name)
     return unload_ok

@@ -70,10 +70,12 @@ xpeng-mate 是面向小鹏（XPeng）车辆的遥测采集库与命令行工具�
 - **用户凭据零容忍**：令牌、密码、车辆识别号、车牌等用户级数据不得出现在仓库的任何被跟踪
   文件中，包括代码、测试、文档与示例。示例一律使用明显的虚构值（如 `TEST-VIN-0001`、
   `TEST-PLATE-0001`、`uid 10000000`）。
-- **应用内静态常量**：发布版应用二进制中可提取、且工具功能必需的常量（如 App Group 解密用的
-  静态密钥字面量、服务域名）只允许集中在单一模块 `xpengmate/constants.py`，并注明来源
-  「extracted from public app binary, not user credentials」。其余模块与测试不得出现这些字面量，
-  应引用常量；测试通过摘要值（如 SHA-256）固定这些常量，而不是复制明文。
+- **零密钥与公开常量（v0.4.0 口径）**：本仓库**不分发**任何 App Group 解密密钥、MMKV 密钥、
+  盐值或签名密钥（`app_secret`）。`xpengmate/constants.py` 仅保留公开生产 API 域名
+  （`PRODUCTION_BASE`）与运行时环境变量名（`XPENG_APPGROUP_KEY`）；所需应用级与用户级参数由
+  使用者通过 `scripts/extract/extract_from_package.py` 从本人合法持有的 IPA / APK / 设备备份
+  中在本地离线提取，并在运行时经命令行、环境变量、本地 `0600` 配置文件或加密 Vault 注入。
+  与 [NOTICE](../NOTICE) §1 及 [docs/SANITIZATION.md](SANITIZATION.md) §4 保持一致。
 - 红线扫描与复现方法见 `docs/SANITIZATION.md`；脚本为 `scripts/redline_scan.py`。
 
 ## 5. 模块结构

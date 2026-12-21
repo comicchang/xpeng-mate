@@ -323,20 +323,33 @@ class TripCollector:
         return fetched
 
 
+DEFAULT_CLOSE_AFTER_IDLE_POLLS = 2
+DEFAULT_AUTO_CLOSE_IDLE_SECONDS = 600.0
+
+
 class ChargingCollector:
     """Tracks charging sessions from the latest-record endpoint.
 
     **This cannot reconstruct history.** The API exposes only the most recent
     charging record; there is no list endpoint. A session that begins and ends
     between two polls is permanently lost, so the caller's poll interval is the
-    real sampling rate of this data. There is only ever one interval — neither
-    this collector nor the daemon driving it shortens it while the vehicle is
-    charging — so charging and idle are sampled at exactly the same rate.
+    real sampling rate of this data.
+
+    An open session is closed automatically when ``force_close=True``, or when
+    the vehicle reports ``is_charging=False`` with no positive charging power
+    for ``close_after_idle_polls`` consecutive polls (debounce) or for at least
+    ``auto_close_idle_seconds``.
     """
 
-    def __init__(self, client: ApiClient, db: Database):
+    def __init__(self, client: ApiClient, db: Database, *,
+                 close_after_idle_polls: int = DEFAULT_CLOSE_AFTER_IDLE_POLLS,
+                 auto_close_idle_seconds: float = DEFAULT_AUTO_CLOSE_IDLE_SECONDS):
         self.client = client
         self.db = db
+        self.close_after_idle_polls = max(1, int(close_after_idle_polls))
+        self.auto_close_idle_seconds = max(0.0, float(auto_close_idle_seconds))
+        self._idle_polls: Dict[str, int] = {}
+        self._last_charging_at: Dict[str, float] = {}
 
     def poll(self, vehicle: Vehicle, observed_at: Optional[float] = None,
              force_close: bool = False) -> Optional[ChargingSnapshot]:
@@ -357,10 +370,13 @@ class ChargingCollector:
                          duration_ms=(time.monotonic() - started) * 1000)
         self.db.add_charging_sample(vehicle.vin, snapshot, observed)
 
+        vin = vehicle.vin or ""
         charging = bool(snapshot.is_charging)
         open_row = self.db.open_session(vehicle.vin)
 
         if charging:
+            self._idle_polls.pop(vin, None)
+            self._last_charging_at[vin] = observed
             if open_row is None:
                 # The collector's own clock, not the server's. ``ts_ms`` is
                 # itself a guess whenever ``ts_unit`` says SECONDS_SCALED, and
@@ -376,16 +392,46 @@ class ChargingCollector:
                     open_row["id"], soc=snapshot.soc, power=snapshot.power,
                     minutes_to_complete=snapshot.time_to_complete_minutes,
                     raw=snapshot.raw)
+        elif open_row is None:
+            self._idle_polls.pop(vin, None)
+            self._last_charging_at.pop(vin, None)
+        elif force_close:
+            self._idle_polls.pop(vin, None)
+            self._last_charging_at.pop(vin, None)
+            self.db.update_charging_session(
+                open_row["id"], soc=snapshot.soc, close=True,
+                ended_at=observed, raw=snapshot.raw)
         else:
-            if open_row is not None and force_close:
-                self.db.update_charging_session(
-                    open_row["id"], soc=snapshot.soc, close=True,
-                    ended_at=observed, raw=snapshot.raw)
-            elif open_row is not None and snapshot.soc is not None:
-                # Charge may have stopped without the flag flipping yet; a
-                # stable SoC with no power is the tell.
-                self.db.update_charging_session(
-                    open_row["id"], soc=snapshot.soc, raw=snapshot.raw)
+            has_active_power = snapshot.power is not None and snapshot.power > 0
+            if has_active_power:
+                self._idle_polls.pop(vin, None)
+                self._last_charging_at[vin] = observed
+                if snapshot.soc is not None:
+                    self.db.update_charging_session(
+                        open_row["id"], soc=snapshot.soc, raw=snapshot.raw)
+            else:
+                idle_count = self._idle_polls.get(vin, 0) + 1
+                self._idle_polls[vin] = idle_count
+                ref_ts = self._last_charging_at.get(vin)
+                if ref_ts is None:
+                    ref_ts = open_row["last_seen_at"]
+                idle_elapsed = (
+                    observed - ref_ts
+                    if ref_ts is not None and observed >= ref_ts
+                    else 0.0
+                )
+                if (idle_count >= self.close_after_idle_polls
+                        or idle_elapsed >= self.auto_close_idle_seconds):
+                    self._idle_polls.pop(vin, None)
+                    self._last_charging_at.pop(vin, None)
+                    self.db.update_charging_session(
+                        open_row["id"], soc=snapshot.soc, close=True,
+                        ended_at=observed, raw=snapshot.raw)
+                elif snapshot.soc is not None:
+                    # Charge may have stopped without the flag flipping yet; a
+                    # stable SoC with no power is the tell.
+                    self.db.update_charging_session(
+                        open_row["id"], soc=snapshot.soc, raw=snapshot.raw)
         return snapshot
 
 
@@ -948,8 +994,14 @@ class Collector:
 
             if poll_charging:
                 try:
+                    had_open = self.db.open_session(vehicle.vin) is not None
                     self.charging.poll(vehicle)
+                    has_open = self.db.open_session(vehicle.vin) is not None
                     report.charging_samples += 1
+                    if not had_open and has_open:
+                        report.charging_opened += 1
+                    elif had_open and not has_open:
+                        report.charging_closed += 1
                 except NotAuthenticatedError:
                     raise
                 except XPengMateError as exc:

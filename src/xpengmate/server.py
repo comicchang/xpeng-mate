@@ -78,7 +78,15 @@ def _row_field(row: Any, name: str) -> Any:
         return None
 
 
-def build_status_payload(db_path: Path) -> Dict[str, Any]:
+def _redact_vin(vin: Any) -> Any:
+    if vin is None:
+        return None
+    if not isinstance(vin, str) or len(vin) <= 8:
+        return "***"
+    return f"{vin[:4]}***{vin[-4:]}"
+
+
+def build_status_payload(db_path: Path, *, redact: bool = False) -> Dict[str, Any]:
     """Build the read-only ``/api/status`` JSON payload from ``db_path``."""
     exists = db_path.exists()
     payload: Dict[str, Any] = {
@@ -89,10 +97,12 @@ def build_status_payload(db_path: Path) -> Dict[str, Any]:
         "unit_status": UNKNOWN_UNIT,
         "vehicles": [],
     }
+    if redact:
+        payload["redacted"] = True
     if not exists:
         return payload
 
-    db = Database(db_path)
+    db = Database(db_path, read_only=True)
     try:
         vehicles_out: List[Dict[str, Any]] = []
         for v in db.vehicles():
@@ -102,6 +112,8 @@ def build_status_payload(db_path: Path) -> Dict[str, Any]:
             latest = db.latest_state(vin)
             state_out: Optional[Dict[str, Any]] = None
             if latest is not None:
+                lat = None if redact else _row_field(latest, "latitude")
+                lon = None if redact else _row_field(latest, "longitude")
                 state_out = {
                     "observed_at": _row_field(latest, "observed_at"),
                     "battery_soc": _row_field(latest, "battery_soc"),
@@ -110,8 +122,8 @@ def build_status_payload(db_path: Path) -> Dict[str, Any]:
                     "charging": _row_field(latest, "charging"),
                     "driver_door_lock_st": _row_field(latest, "driver_door_lock_st"),
                     "hvac_on": _row_field(latest, "hvac_on"),
-                    "latitude": _row_field(latest, "latitude"),
-                    "longitude": _row_field(latest, "longitude"),
+                    "latitude": lat,
+                    "longitude": lon,
                     "tires": {
                         "fl": _row_field(latest, "tire_fl"),
                         "fr": _row_field(latest, "tire_fr"),
@@ -122,8 +134,8 @@ def build_status_payload(db_path: Path) -> Dict[str, Any]:
                     },
                 }
             vehicles_out.append({
-                "vin": vin,
-                "plate_no": _row_field(v, "plate_no"),
+                "vin": _redact_vin(vin) if redact else vin,
+                "plate_no": None if redact else _row_field(v, "plate_no"),
                 "vehicle_type_code": code,
                 "vehicle_type_name": name,
                 "model_label": vehicle_model_label(code, name),
@@ -160,6 +172,7 @@ def dispatch_request(
     target: str,
     *,
     default_days: int = DEFAULT_DAYS,
+    redact: bool = False,
 ) -> Tuple[int, str, bytes]:
     """Pure request router for testing and HTTP handling.
 
@@ -182,7 +195,7 @@ def dispatch_request(
 
     if route == "/api/status":
         body = json.dumps(
-            build_status_payload(db_path),
+            build_status_payload(db_path, redact=redact),
             ensure_ascii=False,
             default=str,
         ).encode("utf-8")
@@ -193,7 +206,7 @@ def dispatch_request(
             return 200, "text/html; charset=utf-8", _empty_db_html(db_path).encode("utf-8")
         days = _parse_days((query.get("days") or [None])[0], default_days)
         vin = (query.get("vin") or [None])[0] or None
-        db = Database(db_path)
+        db = Database(db_path, read_only=True)
         try:
             doc = render_html(db, vin=vin, days=days)
         finally:
@@ -210,6 +223,7 @@ def build_server(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     default_days: int = DEFAULT_DAYS,
+    redact: bool = False,
 ) -> ThreadingHTTPServer:
     """Create a configured read-only ``ThreadingHTTPServer`` (not yet serving)."""
     resolved = Path(db_path)
@@ -218,7 +232,10 @@ def build_server(
         def do_GET(self) -> None:  # noqa: N802
             try:
                 status, content_type, body = dispatch_request(
-                    resolved, self.path, default_days=default_days
+                    resolved,
+                    self.path,
+                    default_days=default_days,
+                    redact=redact,
                 )
             except Exception as exc:  # pragma: no cover - defensive 500 path
                 status = 500
@@ -246,9 +263,16 @@ def serve_forever(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     default_days: int = DEFAULT_DAYS,
+    redact: bool = False,
 ) -> None:
     """Start the dashboard server and block until interrupted."""
-    server = build_server(db_path, host=host, port=port, default_days=default_days)
+    server = build_server(
+        db_path,
+        host=host,
+        port=port,
+        default_days=default_days,
+        redact=redact,
+    )
     try:
         server.serve_forever()
     finally:
