@@ -70,7 +70,8 @@ Docs: [Core Library (zh)](docs/core.md) · [Architecture (zh)](docs/architecture
 | --- | --- |
 | `src/` | Zero-dependency Python 3.9+ core package `xpengmate` (signing, TEE authz, collectors, SQLite storage, stats, HTML reports, MQTT, `CarLink`/`ControlGate`, CLI) |
 | `custom_components/` | HACS-ready Home Assistant integration `xpeng_mate` (`sqlite` read-only bridge, `offline` preview, `en`/`zh-Hans` translations, 8 control services & entities) |
-| `grafana/` | 4 pre-built Grafana dashboards (Overview, Drives, Charges, States) + PostgreSQL datasource/dashboard provisioning |
+| `homeassistant/` | Companion Home Assistant frontend themes (dual-mode `xpeng-cockpit` and optional NERV/CRT `xpeng-eva` theme) |
+| `grafana/` | 7 pre-built Grafana dashboards (Overview, Drives, Charges, States, Vampire Drain, Battery Health, Charging Stats) + PostgreSQL datasource/dashboard provisioning |
 | `scripts/` | Operational utilities: `grafana_pg_sync.py`, `redline_scan.py`, `device_window_prep.py`, and sanitized self-extraction tools ([`scripts/extract/`](scripts/extract/README.md)) |
 | `docs/` | Architecture, core library reference, sanitization policy, device-window runbook, mobile protocol & extraction research ([`docs/research/`](docs/research/README.md)), and SVG visual assets (`docs/assets/`) |
 | `tests/` | Offline unit suite, container packaging checks, repository hygiene & binary allowlist gate, Grafana SQL checks, and HA integration tests |

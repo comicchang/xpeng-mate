@@ -64,6 +64,7 @@
 | --- | --- |
 | `src/` | 零第三方依赖核心库 `xpengmate`（签名、信封、采集、SQLite 存储、统计、HTML 报表、MQTT、控车回执/闸门与 CLI） |
 | `custom_components/` | HACS 兼容 Home Assistant 集成 `xpeng_mate`（`sqlite` 只读桥接、`offline` 预览、中英双语翻译、8 个控车服务与实体） |
+| `homeassistant/` | 配套 Home Assistant 前端主题（双模 `xpeng-cockpit` 与可选 NERV/CRT `xpeng-eva` 主题） |
 | `grafana/` | 7 份预置 Grafana 仪表盘 JSON（概览 / 行程与能耗 / 充电 / 状态与胎压 / 驻车掉电 / 电池健康 / 充电统计）与自动数据源/面板 provisioning 配置 |
 | `scripts/` | 工程脚本：`grafana_pg_sync.py`、`redline_scan.py`、`device_window_prep.py` 及脱敏自提取脚本（[`scripts/extract/`](scripts/extract/README.md)） |
 | `docs/` | 架构说明、核心库文档、脱敏政策、设备窗口操作单、移动端协议与自提取研究（[`docs/research/`](docs/research/README.md)）及矢量资产（`docs/assets/`） |
