@@ -4,6 +4,27 @@
 
 > 0.1.0 之前为内部开发阶段，没有公开发布版本。
 
+## [0.5.0] - 2026-12-22
+
+### 新增
+
+- **实车实时遥测闭环与动态会话引擎**：
+  - `src/xpengmate/cloud_live.py` 实现临时 TEE 密钥池拉取（`POST /biz/v5/secure/teeIndiv4App`，零硬编码、零持久化）与标准 TLS MQTT `st=19` 实时只读遥测抓取，并在令牌临期时自动走 `/sso/app/v3/token/refresh`（含 `XA\x01` PKCS#7 响应解包）原子刷新 `0600` `.env`。
+  - `src/xpengmate/live_sessions.py` 新增自适应采样调度（行驶/充电 60s，驻车退避 600–900s）、实时行程切分（`LiveDriveTracker`）、充电会话与功率曲线追踪（`LiveChargeTracker`）及可选分时电价估算（`TariffRule`），经 `xpengmate live-poll` 统一接入。
+- **TeslaMate 级分析引擎与 7 份 Grafana 仪表盘**：
+  - `src/xpengmate/analytics_ext.py` 与 `xpengmate analytics` 子命令提供驻车掉电（Vampire Drain，含哨兵关联）、100% 满电续航折算与电池健康度、月度里程及充电成本汇总，并同步透出至 `xpengmate serve` 的 `/api/status`。
+  - 新增 3 份 Grafana 仪表盘（`vampire-drain.json`、`battery-health.json`、`charging-stats.json`，合计 7 份预置看板）。
+- **Home Assistant 23 实体集成、TeslaMate 风格驾驶舱与双主题**：
+  - `custom_components/xpeng_mate/` 扩充至 23 个实体 + 8 个服务，新增原生 WGS-84 `device_tracker`（附 `gcj02_latitude`/`gcj02_longitude` 属性供高德无偏移跳转）、`odometer`、`cabin_temperature`、`charge_power`、`charge_time_remaining` 及 `trunk/doors/windows/sentry_mode` 二元传感器；`XPengClimate.current_temperature` 接入实时座舱温度。
+  - `src/xpengmate/ha_dashboard.py` 与 `xpengmate ha-dashboard` 支持生成零按钮墙的 TeslaMate 风格默认概览（状态持续时长、满电续航折算、条件行、HA Zone 地理围栏）及可选 EVA / NERV CRT 控制台（`--style eva` / `--with-eva-tab`，含 45° 斜切裁切与微扫描线）。
+  - 新增配套主题 `homeassistant/themes/xpeng-cockpit.yaml`（深/浅双显式主题）与 `homeassistant/themes/xpeng-eva.yaml`，并在中英 README 附脱敏实机双版示意图。
+- **部署经验与双端零明文提取提示词**：新增 [docs/DEPLOYMENT-LESSONS.md](docs/DEPLOYMENT-LESSONS.md)、`.env.template` 及适配 iOS/Android 的 [docs/AGENT-SETUP-PROMPT.md](docs/AGENT-SETUP-PROMPT.md)。
+
+### 修复
+
+- **签名规范化分隔符与实车枚举校准**：修正 `signing.py` 规范参数拼接符为 `&`；校准 `shift_state=4`（P 档驻车）、车窗百分比闭度（`100`=全闭）、`trunk_ajar_st_new`（`1`=闭/`2`=开）、`charging_state=15`（空闲）与冬季零下座舱温度 `hvac_inner_temp_float`（如 `-1.0 °C` 不再被误判为哨兵）。
+- **Grafana 11 Provisioning 环境变量兼容**：将 `grafana/provisioning/datasources.yml` 中 bash 风格 `${VAR:-default}` 改为 Grafana 11 原生 `$VAR` 语法（默认值由 `docker-compose.yml` 注入），解决启动期 `no PostgreSQL user name specified` 报错。
+
 ## [0.4.0] - 2026-12-13
 
 ### 安全

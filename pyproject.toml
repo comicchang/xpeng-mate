@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "xpeng-mate"
 # Packaging mirror of ``xpengmate.__version__`` (src/xpengmate/__init__.py).
 # The runtime value is the source of truth; keep this in step with it on release.
-version = "0.4.0"
+version = "0.5.0"
 description = "Tesla-Mate-equivalent telemetry collector for XPeng (小鹏) vehicles"
 requires-python = ">=3.9"
 

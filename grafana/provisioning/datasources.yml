@@ -6,12 +6,12 @@ datasources:
     type: grafana-postgresql-datasource
     access: proxy
     url: postgres:5432
-    user: ${XPENG_PG_USER:-xpengmate}
+    user: $XPENG_PG_USER
     isDefault: true
     editable: false
     jsonData:
-      database: ${XPENG_PG_DB:-xpengmate}
+      database: $XPENG_PG_DB
       sslmode: disable
       postgresVersion: 1600
     secureJsonData:
-      password: ${XPENG_PG_PASSWORD:-xpengmate}
+      password: $XPENG_PG_PASSWORD
