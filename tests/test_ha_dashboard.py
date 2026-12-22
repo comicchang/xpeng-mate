@@ -214,9 +214,9 @@ def test_cockpit_theme_file_exists_and_has_dark_and_light_modes() -> None:
     assert theme_path.is_file()
     text = theme_path.read_text(encoding="utf-8")
     assert f"{DEFAULT_THEME}:" in text
-    assert "modes:" in text
-    assert "dark:" in text
-    assert "light:" in text
+    assert f"{DEFAULT_THEME}-light:" in text
+    assert "#0B0F17" in text
+    assert "#F2F5F9" in text
 
     eva_path = Path("homeassistant/themes/xpeng-eva.yaml")
     assert eva_path.is_file()

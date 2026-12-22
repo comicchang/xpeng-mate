@@ -235,12 +235,29 @@ Copy `custom_components/xpeng_mate/` into your Home Assistant config directory's
 - **`offline` (preview)**: Validates plaintext XML under `data_dir/shared_prefs/` without opening network sockets and returns redacted dry-run envelopes (entity values remain unknown).
 - **MQTT Discovery (alternative)**: Use `xpengmate daemon --mqtt-broker ... --mqtt-alias ...` to publish telemetry and tire pressures via Home Assistant MQTT Discovery.
 
-### Entities & Control Services
+### Entities & Control Services (23 Entities + 8 Services)
 
-- **Sensors (8)**: `battery`, `range`, `charge_status`, `location`, plus 4 TPMS tire pressure sensors (FL / FR / RL / RR, raw values marked `unverified`).
-- **Binary sensors (3)**: `is_locked`, `is_charging`, `is_plugged_in`.
+- **Device tracker (1)**: Native `device_tracker` (`vehicle_tracker`) exposing WGS-84 coordinates for HA maps and `zone.home` automations, plus `gcj02_latitude` / `gcj02_longitude` attributes for zero-offset Amap deep links.
+- **Sensors (12)**: `battery`, `range`, `odometer`, `cabin_temperature`, `charge_status`, `charge_power` (with voltage/current attributes), `charge_time_remaining`, `location`, plus 4 TPMS tire pressure sensors (FL / FR / RL / RR, raw values marked `unverified`).
+- **Binary sensors (7)**: `is_locked`, `is_charging`, `is_plugged_in`, `trunk_open`, `doors_open`, `windows_open`, `sentry_mode`.
 - **Control entities (3)**: `lock.door_lock`, `climate.air_conditioning` (16–32 °C, step 0.5), `switch.charging`.
 - **Control services (8)**: `find_vehicle`, `whistle`, `double_flash`, `open_trunk`, `close_trunk`, `start_vehicle`, `start_charging`, `stop_charging`.
+- **Companion Lovelace Dashboard & Themes**: Run `xpengmate ha-dashboard --out lovelace.xpeng-mate` (add `--with-eva-tab` or `--style eva` for the optional NERV CRT console) together with the bundled themes in `homeassistant/themes/` (`xpeng-cockpit` / `xpeng-cockpit-light` / `xpeng-eva`).
+
+### Home Assistant Dashboard Previews (Redacted)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Default Cockpit (TeslaMate-style · <code>xpeng-cockpit</code>)</strong><br/>
+      <img src="docs/assets/ha-overview-preview.png" alt="XPengMate Home Assistant default overview preview (redacted)" width="100%"/>
+    </td>
+    <td align="center" width="50%">
+      <strong>Optional Theme (EVA / NERV CRT · <code>xpeng-eva</code>)</strong><br/>
+      <img src="docs/assets/ha-eva-preview.png" alt="XPengMate Home Assistant optional EVA theme preview (redacted)" width="100%"/>
+    </td>
+  </tr>
+</table>
 
 > **Safety Gate (`ControlGate`)**: Every mutating command passes through `ControlGate` and is **denied by default**. Commands are dispatched only when `XPENG_CONTROL_ENABLED=1`, explicitly listed in `XPENG_CONTROL_ALLOW`, and paired with a device-verified transport. Receipt confirmation checks target value direction via `CarLink`. See [docs/DEVICE-WINDOW-RUNBOOK.md](docs/DEVICE-WINDOW-RUNBOOK.md) for the verification procedure.
 

@@ -65,7 +65,17 @@ def _cabin_temp(value: object) -> float | None:
     if not _is_finite_number(value):
         return None
     num = float(value)  # type: ignore[arg-type]
+    if not (-60.0 <= num <= 100.0):
+        return None
     return None if num == -1 else num
+
+
+def _cabin_temp_float(value: object) -> float | None:
+    """Parse high-precision ``hvac_inner_temp_float`` (allows real -1.0/-1.5 °C)."""
+    if not _is_finite_number(value):
+        return None
+    num = float(value)  # type: ignore[arg-type]
+    return num if -60.0 <= num <= 100.0 else None
 
 
 def _strict_bool_01(value: object) -> bool | None:
@@ -150,7 +160,9 @@ def extract_raw_telemetry(raw: Mapping[str, object]) -> dict[str, object]:
     if mileage is not None:
         out["total_mileage"] = mileage
 
-    cabin = _cabin_temp(hvac.get("hvac_inner_temp"))
+    cabin = _cabin_temp_float(hvac.get("hvac_inner_temp_float"))
+    if cabin is None:
+        cabin = _cabin_temp(hvac.get("hvac_inner_temp"))
     if cabin is not None:
         out["cabin_temp"] = cabin
 

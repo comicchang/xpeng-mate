@@ -310,7 +310,22 @@ XPENG_PG_DSN='postgresql://<user>:<pass>@<host>:5432/xpengmate' \
 - **二元传感器（7 个）**：车门锁（`is_locked`）、充电中（`is_charging`）、已插枪（`is_plugged_in`）、后备箱（`trunk_open`）、车门（`doors_open`）、车窗（`windows_open`）、哨兵模式（`sentry_mode`）。
 - **控制实体（3 个）**：门锁（`lock.door_lock`）、空调（`climate.air_conditioning`，16–32 °C 步进 0.5）、充电开关（`switch.charging`）。
 - **控车服务（8 个）**：`find_vehicle`、`whistle`、`double_flash`、`open_trunk`、`close_trunk`、`start_vehicle`、`start_charging`、`stop_charging`。
-- **配套前端面板**：运行 `xpengmate ha-dashboard --out lovelace.xpeng-mate` 即可一键生成全 23 实体的 Lovelace V2 驾驶舱配置。
+- **配套前端面板与双主题**：运行 `xpengmate ha-dashboard --out lovelace.xpeng-mate`（可附加 `--with-eva-tab` 或 `--style eva`）即可一键生成全 23 实体的 Lovelace 驾驶舱配置；内置深/浅双模 `xpeng-cockpit` 与可选 NERV CRT 风格 `xpeng-eva` 主题（位于 `homeassistant/themes/`）。
+
+### Home Assistant 界面示意图（已脱敏）
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>默认驾驶舱（TeslaMate 风格 · <code>xpeng-cockpit</code>）</strong><br/>
+      <img src="docs/assets/ha-overview-preview.png" alt="XPengMate Home Assistant 默认概览示意图（已脱敏）" width="100%"/>
+    </td>
+    <td align="center" width="50%">
+      <strong>可选主题风格（EVA / NERV CRT · <code>xpeng-eva</code>）</strong><br/>
+      <img src="docs/assets/ha-eva-preview.png" alt="XPengMate Home Assistant 可选 EVA 主题示意图（已脱敏）" width="100%"/>
+    </td>
+  </tr>
+</table>
 
 > **安全闸门（`ControlGate`）**：所有控车动作在发往传输层前均受 `ControlGate` 拦截，**默认全部停发**。仅在明确设置 `XPENG_CONTROL_ENABLED=1` 并在 `XPENG_CONTROL_ALLOW` 中逐命令放行（且接入经真机核定的传输层）后才会放行；回执确认由 `CarLink` 校验目标值方向。真车核定流程见 [docs/DEVICE-WINDOW-RUNBOOK.md](docs/DEVICE-WINDOW-RUNBOOK.md)。
 

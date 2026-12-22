@@ -40,17 +40,26 @@ INTEGRATION_DOMAIN = "xpeng_mate"
 _CARD_SURFACE_STYLE = (
     "ha-card {"
     " border-radius: 18px;"
-    " border: 1px solid var(--ha-card-border-color, rgba(148, 163, 184, 0.12));"
+    " color: var(--primary-text-color, #F1F5F9);"
+    " background: var(--ha-card-background, var(--card-background-color, #121927));"
+    " border: 1px solid var(--ha-card-border-color, rgba(148, 163, 184, 0.14));"
     " box-shadow: var(--ha-card-box-shadow, none);"
     "}"
 )
 
 _EVA_CARD_SURFACE_STYLE = (
     "ha-card {"
-    " border-radius: 2px;"
-    " background: #0B0607;"
-    " border: 1px solid rgba(240, 135, 36, 0.50);"
-    " box-shadow: 0 0 12px rgba(240, 135, 36, 0.14);"
+    " border-radius: 0 !important;"
+    " color: #F4E8DC;"
+    " border: 1px solid rgba(240, 135, 36, 0.58) !important;"
+    " clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));"
+    " background:"
+    "   linear-gradient(-135deg, rgba(240, 135, 36, 0.78) 12.8px, transparent 13.2px) top right / 22px 22px no-repeat,"
+    "   linear-gradient(45deg, rgba(240, 135, 36, 0.78) 12.8px, transparent 13.2px) bottom left / 22px 22px no-repeat,"
+    "   linear-gradient(90deg, #F08724 0, #F08724 3px, transparent 3px) 0 12px / 3px 22px no-repeat,"
+    "   repeating-linear-gradient(0deg, rgba(240, 135, 36, 0.028) 0px, rgba(240, 135, 36, 0.028) 1px, transparent 1px, transparent 3px),"
+    "   #0B0607 !important;"
+    " box-shadow: inset 0 0 22px rgba(240, 135, 36, 0.07) !important;"
     "}"
 )
 
@@ -447,6 +456,7 @@ def _build_overview_left_section(e: dict[str, str], title: str) -> dict[str, Any
                 "default_zoom": 15,
                 "hours_to_show": 24,
                 "aspect_ratio": "16:9",
+                "dark_mode": True,
                 "card_mod": {
                     "style": (
                         "ha-card {"
@@ -505,21 +515,21 @@ def _build_overview_right_section(e: dict[str, str]) -> dict[str, Any]:
                 icon="mdi:battery-charging-medium",
                 entity_id=e["battery_level"],
                 color="#00D4AA",
-                height=120,
+                height=96,
             ),
             _graph(
                 name="剩余续航 (24h)",
                 icon="mdi:map-marker-distance",
                 entity_id=e["remaining_range"],
                 color="#38BDF8",
-                height=120,
+                height=96,
             ),
             _graph(
                 name="座舱温度 (24h)",
                 icon="mdi:thermometer",
                 entity_id=e["cabin_temperature"],
                 color="#F59E0B",
-                height=108,
+                height=88,
             ),
         ],
     }
@@ -948,13 +958,13 @@ def _build_eva_summary_card(e: dict[str, str], title: str) -> dict[str, Any]:
 
       return `
         <div style="width:100%;text-align:left;font-family:'SF Mono','JetBrains Mono','Hiragino Mincho ProN',ui-monospace,monospace;">
-          <div style="height:4px;margin:-18px -20px 14px -20px;background:repeating-linear-gradient(-45deg,${{stripeColor}} 0px,${{stripeColor}} 7px,#060405 7px,#060405 14px);"></div>
+          <div style="height:4px;margin:0 0 12px 0;background:repeating-linear-gradient(-45deg,${{stripeColor}} 0px,${{stripeColor}} 6px,#060405 6px,#060405 12px);opacity:0.88;"></div>
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid rgba(240,135,36,0.45);">
             <div>
               <div style="font-size:10px;letter-spacing:1.4px;color:#F08724;font-weight:700;">NERV // MAGI-01 MELCHIOR</div>
               <div style="font-size:17px;font-weight:800;color:#F4E8DC;letter-spacing:0.6px;margin-top:2px;font-family:'Hiragino Mincho ProN','Songti SC',serif;">${{esc(vehicleTitle)}} · 車両監視</div>
             </div>
-            <span style="padding:3px 9px;border:1.5px solid ${{stampColor}};background:${{stampBg}};color:${{stampColor}};font-size:11px;font-weight:800;letter-spacing:1.2px;box-shadow:${{stampGlow}};white-space:nowrap;">${{stampText}}</span>
+            <span style="padding:3px 10px;border:1.5px solid ${{stampColor}};background:${{stampBg}};color:${{stampColor}};font-size:11px;font-weight:800;letter-spacing:1.2px;box-shadow:${{stampGlow}};clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,7px 100%,0 calc(100% - 7px));white-space:nowrap;">${{stampText}}</span>
           </div>
 
           <div style="padding:14px 0 12px 0;border-bottom:1px solid rgba(240,135,36,0.28);">
@@ -979,15 +989,15 @@ def _build_eva_summary_card(e: dict[str, str], title: str) -> dict[str, Any]:
           </div>
 
           <div style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:6px;padding:12px 0;border-bottom:1px solid rgba(240,135,36,0.28);">
-            <div style="background:${{atBg}};border:1px solid rgba(240,135,36,0.34);padding:7px 8px;">
+            <div style="background:${{atBg}};border:1px solid rgba(240,135,36,0.36);padding:7px 8px;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);">
               <div style="font-size:9.5px;letter-spacing:0.8px;color:rgba(244,232,220,0.56);">A.T. FIELD</div>
               <div style="font-size:11.5px;font-weight:700;color:${{atColor}};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${{atText}}</div>
             </div>
-            <div style="background:#12090A;border:1px solid rgba(240,135,36,0.34);padding:7px 8px;">
+            <div style="background:#12090A;border:1px solid rgba(240,135,36,0.36);padding:7px 8px;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);">
               <div style="font-size:9.5px;letter-spacing:0.8px;color:rgba(244,232,220,0.56);">UMBILICAL</div>
               <div style="font-size:11.5px;font-weight:700;color:${{umbColor}};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${{umbText}}</div>
             </div>
-            <div style="background:#12090A;border:1px solid rgba(240,135,36,0.34);padding:7px 8px;">
+            <div style="background:#12090A;border:1px solid rgba(240,135,36,0.36);padding:7px 8px;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);">
               <div style="font-size:9.5px;letter-spacing:0.8px;color:rgba(244,232,220,0.56);">ENTRY PLUG</div>
               <div style="font-size:11.5px;font-weight:700;color:${{plugColor}};margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${{plugText}}</div>
             </div>
@@ -1039,12 +1049,25 @@ def _build_eva_summary_card(e: dict[str, str], title: str) -> dict[str, Any]:
         "tap_action": {"action": "none"},
         "styles": {
             "card": [
-                {"padding": "18px 20px 10px 20px"},
-                {"border-radius": "2px"},
+                {"padding": "16px 20px 12px 20px"},
+                {"border-radius": "0px"},
                 {"cursor": "default"},
-                {"background": "#0B0607"},
-                {"border": "1px solid rgba(240, 135, 36, 0.55)"},
-                {"box-shadow": "0 0 14px rgba(240, 135, 36, 0.16)"},
+                {"border": "1px solid rgba(240, 135, 36, 0.58)"},
+                {
+                    "clip-path": (
+                        "polygon(0 0, calc(100% - 16px) 0, 100% 16px, "
+                        "100% 100%, 16px 100%, 0 calc(100% - 16px))"
+                    )
+                },
+                {
+                    "background": (
+                        "linear-gradient(-135deg, rgba(240, 135, 36, 0.78) 12.8px, transparent 13.2px) top right / 22px 22px no-repeat, "
+                        "linear-gradient(45deg, rgba(240, 135, 36, 0.78) 12.8px, transparent 13.2px) bottom left / 22px 22px no-repeat, "
+                        "repeating-linear-gradient(0deg, rgba(240, 135, 36, 0.028) 0px, rgba(240, 135, 36, 0.028) 1px, transparent 1px, transparent 3px), "
+                        "#0B0607"
+                    )
+                },
+                {"box-shadow": "inset 0 0 22px rgba(240, 135, 36, 0.07)"},
                 {"overflow": "hidden"},
             ],
             "grid": [
@@ -1123,11 +1146,36 @@ def _build_eva_overview_view(
                         "card_mod": {
                             "style": (
                                 "ha-card {"
-                                " border-radius: 2px;"
+                                " position: relative;"
+                                " border-radius: 0 !important;"
                                 " overflow: hidden;"
                                 " background: #0B0607;"
-                                " border: 1px solid rgba(240, 135, 36, 0.55);"
-                                " box-shadow: 0 0 12px rgba(240, 135, 36, 0.16);"
+                                " border: 1px solid rgba(240, 135, 36, 0.58) !important;"
+                                " clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));"
+                                "}"
+                                "ha-card::before {"
+                                " content: 'GEOFRONT // TAC-MAP';"
+                                " position: absolute;"
+                                " top: 10px;"
+                                " left: 48px;"
+                                " z-index: 5;"
+                                " padding: 2px 8px;"
+                                " background: rgba(6, 4, 5, 0.82);"
+                                " border: 1px solid rgba(240, 135, 36, 0.58);"
+                                " color: #F08724;"
+                                " font: 700 10px/1.4 'SF Mono', ui-monospace, monospace;"
+                                " letter-spacing: 1.2px;"
+                                " pointer-events: none;"
+                                "}"
+                                "ha-card::after {"
+                                " content: '';"
+                                " position: absolute;"
+                                " inset: 0;"
+                                " z-index: 5;"
+                                " pointer-events: none;"
+                                " background:"
+                                "   linear-gradient(-135deg, rgba(240, 135, 36, 0.84) 12.8px, transparent 13.2px) top right / 22px 22px no-repeat,"
+                                "   linear-gradient(45deg, rgba(240, 135, 36, 0.84) 12.8px, transparent 13.2px) bottom left / 22px 22px no-repeat;"
                                 "}"
                             ),
                         },
@@ -1143,21 +1191,21 @@ def _build_eva_overview_view(
                         icon="mdi:battery-charging-medium",
                         entity_id=e["battery_level"],
                         color="#F08724",
-                        height=122,
+                        height=96,
                     ),
                     _eva_graph(
                         name="OPERATIONAL RANGE // 24H KM",
                         icon="mdi:map-marker-distance",
                         entity_id=e["remaining_range"],
                         color="#4C96FF",
-                        height=122,
+                        height=96,
                     ),
                     _eva_graph(
                         name="ENTRY PLUG TEMP // 24H °C",
                         icon="mdi:thermometer",
                         entity_id=e["cabin_temperature"],
                         color="#5EE39B",
-                        height=110,
+                        height=88,
                     ),
                 ],
             },

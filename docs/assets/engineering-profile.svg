@@ -32,12 +32,12 @@
 
     <rect x="284" y="0" width="264" height="106" rx="14" fill="#112036" stroke="#1e3a5f"/>
     <text x="304" y="32" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">CLI SUBCOMMANDS</text>
-    <text x="304" y="76" font-family="ui-monospace, monospace" font-size="38" font-weight="700" fill="#38bdf8">18</text>
+    <text x="304" y="76" font-family="ui-monospace, monospace" font-size="38" font-weight="700" fill="#38bdf8">25</text>
     <text x="304" y="96" font-family="-apple-system, sans-serif" font-size="12" fill="#cbd5e1">Poll · Daemon · Vault · Reports</text>
 
     <rect x="568" y="0" width="264" height="106" rx="14" fill="#112036" stroke="#1e3a5f"/>
     <text x="588" y="32" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">OFFLINE UNIT TESTS</text>
-    <text x="588" y="76" font-family="ui-monospace, monospace" font-size="38" font-weight="700" fill="#2dd4bf">1,260+</text>
+    <text x="588" y="76" font-family="ui-monospace, monospace" font-size="38" font-weight="700" fill="#2dd4bf">1,410+</text>
     <text x="588" y="96" font-family="-apple-system, sans-serif" font-size="12" fill="#cbd5e1">Py3.9 · Py3.12 · HA Harness CI</text>
 
     <rect x="852" y="0" width="264" height="106" rx="14" fill="#112036" stroke="#1e3a5f"/>
@@ -74,7 +74,7 @@
     <rect x="20" y="80" width="460" height="16" rx="8" fill="url(#bar2)"/>
     <text x="492" y="93" font-family="ui-monospace, monospace" font-size="12" fill="#34d399">100%</text>
 
-    <text x="20" y="122" font-family="-apple-system, sans-serif" font-size="13" fill="#cbd5e1">Docker Compose + Grafana 4 Dashboards + PG Sync</text>
+    <text x="20" y="122" font-family="-apple-system, sans-serif" font-size="13" fill="#cbd5e1">Docker Compose + Grafana 7 Dashboards + PG Sync</text>
     <rect x="20" y="132" width="460" height="16" rx="8" fill="#1e293b"/>
     <rect x="20" y="132" width="460" height="16" rx="8" fill="url(#bar2)"/>
     <text x="492" y="145" font-family="ui-monospace, monospace" font-size="12" fill="#34d399">100%</text>

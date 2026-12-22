@@ -115,7 +115,7 @@
 
     <rect x="16" y="134" width="216" height="78" rx="10" fill="#13233b" stroke="#1e3a5f"/>
     <text x="28" y="160" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#f1f5f9">PostgreSQL + Grafana</text>
-    <text x="28" y="182" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">4 dashboards · grafana_pg_sync</text>
+    <text x="28" y="182" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">7 dashboards · grafana_pg_sync</text>
     <text x="28" y="199" font-family="ui-monospace, monospace" font-size="11" fill="#5eead4">docker compose --profile grafana</text>
 
     <rect x="16" y="224" width="216" height="78" rx="10" fill="#13233b" stroke="#1e3a5f"/>
@@ -125,7 +125,7 @@
 
     <rect x="16" y="314" width="216" height="80" rx="10" fill="#13233b" stroke="#34d399" stroke-opacity="0.6"/>
     <text x="28" y="340" font-family="-apple-system, sans-serif" font-size="14" font-weight="600" fill="#ecfdf5">Home Assistant (HACS)</text>
-    <text x="28" y="362" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">sqlite RO bridge · offline preview</text>
+    <text x="28" y="362" font-family="ui-monospace, monospace" font-size="11" fill="#94a3b8">23 entities · sqlite RO bridge</text>
     <text x="28" y="379" font-family="ui-monospace, monospace" font-size="11" fill="#fbbf24">8 services · ControlGate default-deny</text>
   </g>
 

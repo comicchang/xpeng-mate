@@ -30,6 +30,7 @@ from .transport import (
     NoVerifiedTransportError,
     RequestTransport,
     _cabin_temp,
+    _cabin_temp_float,
     _nonneg_float,
     _nonneg_int,
     _strict_bool_01,
@@ -413,7 +414,7 @@ class XPengClient:
             return val if isinstance(val, bool) else None
 
         vs.total_mileage = _num_field("total_mileage", _nonneg_float)
-        vs.cabin_temp = _num_field("cabin_temp", _cabin_temp)
+        vs.cabin_temp = _num_field("cabin_temp", _cabin_temp_float)
         vs.charge_power_kw = _num_field("charge_power_kw", _nonneg_float)
         vs.charge_voltage = _num_field("charge_voltage", _nonneg_float)
         vs.charge_current = _num_field("charge_current", _nonneg_float)

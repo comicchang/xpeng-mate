@@ -405,6 +405,12 @@ class TestRichHAEntities(unittest.TestCase):
         ):
             self.assertIsNone(getattr(vs, field_name), field_name)
 
+        # Real winter sub-zero float reading (-1.5 C) when integer rounds to -1
+        winter = client._parse_status(
+            {"instant": {"hvac": {"hvac_inner_temp": -1, "hvac_inner_temp_float": -1.5}}}
+        )
+        self.assertEqual(winter.cabin_temp, -1.5)
+
     def test_sqlite_col_minus_one_falls_back_to_raw_json_and_zero_false_states(self):
         raw = {
             "instant": {

@@ -26,9 +26,11 @@ _BINARY_EXTS = (
     "*.tar*", "*.dylib", "*.so", "*.jar", "*.ipa", "*.apk", "*.bin",
     "*.pt", "*.onnx", "*.db", "*.sqlite", "*.sqlite3",
 )
-# Strict binary allowlist: only HACS in-repo brand icon required by hacs/action.
+# Strict binary allowlist: HACS brand icon + redacted HA dashboard preview PNGs.
 _BINARY_ALLOWLIST: frozenset[str] = frozenset({
     "custom_components/xpeng_mate/brand/icon.png",
+    "docs/assets/ha-overview-preview.png",
+    "docs/assets/ha-eva-preview.png",
 })
 
 _LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
