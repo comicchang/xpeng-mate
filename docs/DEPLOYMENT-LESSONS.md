@@ -31,7 +31,7 @@
 3. **字段语义与边界陷阱（已固化进 [cloud_live.py](../src/xpengmate/cloud_live.py) 与单测）**：
    - **充电中判据**：`instant.charge.charging_state` 是多态枚举（实车空闲态可出现 `15` 等非零值），**不可**简单按 `bool(charging_state)` 判定；须以 `time_to_complete_charge_min > 0` 或 `charging_state == 1` 为准；插枪状态独立读取 `charge_gun_status > 0`。
    - **门锁与空调三态**：`driver_door_lock_st` 与 `hvac_on` 可能出现 `-1` 等未同步哨兵值，须严格仅认 `1`（开/已锁）与 `0`（关/未锁），其余一律保留 `None`（HA 显示 `unknown`），严禁将 `-1` 误判为“未锁”。
-   - **四轮胎压**：过滤 `<= 0` 及协议无效哨兵 `701`，原值落库不强行假设单位（界面保留 raw 标注）。
+   - **四轮胎压与冬季零下车内温度**：四轮胎压过滤 `<= 0` 及协议无效哨兵 `701`，原值落库不强行假设单位（界面保留 raw 标注）；车内温度须优先读取浮点字段 `instant.hvac.hvac_inner_temp_float`（允许真实冬季零下 `-1.0 °C / -1.5 °C`，有效范围 `-60..100 °C`），避免旧整数字段把真实 `-1 °C` 误当作 `-1` 无效哨兵丢弃。
    - **档位、车窗、后备箱与充电功率实车校准**：实车静止锁车报文实证——① `instant.drive.shift_state=4` 为 **P 档（驻车）**（非行驶！切勿用 `shift_state > 0` 判行驶，应与 `car_igon_state`/`car_power_state` 联动，仅 `1/2/3` 视为非 P 档）；② `instant.window.*_window_position` 为**闭合百分比**（`100` = 全关，`0..99` = 开启/未关严，`255` 为无效哨兵）；③ 新版 `door.trunk_ajar_st_new` 使用 `1` = 关闭、`2` = 开启（旧字段 `trunk_ajar_st` 为 `0` 关 / `1` 开）；④ `interval.charge.power` 为瞬时功率（静止为 `0.0`，而 `charge_rate` 静止时为 `-1.0` 哨兵），应优先读取 `power >= 0`。
 4. **双坐标系基准（GCJ-02 vs WGS-84）不可混用**：
    - `interval.drive` 在 `coordType == 2` 时上报的是中国大陆 **GCJ-02（火星坐标）**；
@@ -45,12 +45,16 @@
 1. **凭据与私有 CA 链严格三隔离**：
    - `.env` 与私有 PKI CA 链（`ca-bundle.pem`，需包含完整 **Root CA + Intermediate CA**）应存放在 **HA `/config` 之外、且任何 Git 仓库之外** 的专用目录（如 `~/.config/xpengmate/`，目录 `0700`、`.env` `0600`），避免被 HA `auto_backup` 打包、被 `/config/www` 静态暴露或被运维仓库误提交；
    - 将 `.env` 从开发机迁移到目标服务器时，**务必同步复制 `ca-bundle.pem` 并修正 `.env` 中的 `XPENG_CA_BUNDLE` 路径**，否则目标机启动即报 CA 文件不存在。
-2. **解耦架构：外部 `systemd` 采集 + HA 只读 SQLite 桥接**：
-   - 在宿主机部署 `xpengmate live-poll --env-file ... --db .../xpengmate.db --loop --interval 300`（如独立 `systemd` 服务，安装代码放在 `/opt/xpeng-mate/`，与 HA 配置目录分离，默认 `UMask=0022` 以便 HA 容器只读读取 WAL/SHM，同时 `.env` 续期写回在代码内强制 `0600` 原子替换）；
-   - HA 侧使用 `custom_components/xpeng_mate` 的 `transport: sqlite` 模式只读轮询 `xpengmate.db`（每 60 秒读取最新状态行与 `raw_json`），**无需在 HA 内保存任何小鹏账号 token**，且全部控车服务保持 `fail-closed` 保护。
-3. **修改 HA `.storage/*` 与 Lovelace 仪表盘的安全规程**：
-   - **先停 HA 再改 `.storage/`**：切勿在 Home Assistant 运行中手工修改 `.storage/core.config_entries` 或 `.storage/lovelace_dashboards` 再重启，否则 HA 优雅退出时会用内存快照覆盖磁盘修改；改前务必先备份至 `.storage-backup-*` 目录；
+2. **解耦架构：外部 `systemd` 采集 + HA 只读 SQLite 桥接 + TimescaleDB/Grafana 归档**：
+   - 在宿主机部署 `xpengmate live-poll --env-file ... --db .../xpengmate.db --geofence-file .../geofences.json --loop --interval 60 --idle-interval 600`（如独立 `systemd` 服务，安装代码与 HA 配置目录分离，默认 `UMask=0022` 以便 HA 容器只读读取 WAL/SHM，同时 `.env` 续期写回在代码内强制 `0600` 原子替换；脚本内部通过 `Path(__file__).resolve().parent` 解析源码目录，避免迁移安装路径后失效）；
+   - HA 侧使用 `custom_components/xpeng_mate` 的 `transport: sqlite` 模式只读轮询 `xpengmate.db`（每 60 秒读取最新状态行与 `raw_json`），**无需在 HA 内保存任何小鹏账号 token**，且全部控车服务保持 `fail-closed` 保护；
+   - 长期历史遥测通过独立 `systemd` timer（如每 15 分钟）执行 `xpengmate pg-sync` 增量同步至 TimescaleDB / PostgreSQL 供 Grafana 消费，与 SQLite 采集解耦。
+3. **Home Assistant 主题、地理围栏与 Grafana 11 常见坑位**：
+   - **先停 HA 再改 `.storage/`**：切勿在 Home Assistant 运行中手工修改 `.storage/core.config`、`.storage/core.config_entries` 或 `.storage/lovelace_dashboards` 再重启，否则 HA 优雅退出时会用内存快照覆盖磁盘修改；改前务必先备份；
+   - **HA `zone.home` 坐标系与 `device_tracker` 对齐**：中国大陆若早年直接把国内地图（GCJ-02）经纬度填进了 `zone.home`，而 `xpeng-mate` 统一输出 **WGS-84**，300–500 m 的坐标系偏移会导致车辆停在家却被判为 `not_home`；须将 `zone.home` 校准为标准 WGS-84（如用 OpenStreetMap 取点），并保持 `geofences.json` 与 `zone.home` 同源 WGS-84；
+   - **HA 视图级主题 `modes:` 对比度陷阱**：在 Lovelace 视图级指定 `theme:` 时，若主题仅靠 `modes: {light, dark}` 切换，部分浏览器/客户端可能落回 `modes.light` 导致卡片文字白底白字；推荐拆为独立命名主题（如 [xpeng-cockpit.yaml](../homeassistant/themes/xpeng-cockpit.yaml) 的 `xpeng-cockpit` 与 `xpeng-cockpit-light`）全量显式声明前景色与表面色 token；
+   - **Grafana 11 Provisioning 环境变量语法**：Grafana 11 数据源配置文件（如 [datasources.yml](../grafana/provisioning/datasources.yml)）**不支持** Bash 默认值语法 `${VAR:-default}`（会导致 `no PostgreSQL user name specified`），须统一使用 `$VAR` 并在 Docker Compose / `.env` 中显式注入；
    - **Storage 仪表盘命名约束**：HA `DashboardsCollection` 校验要求自定义仪表盘 `url_path` 必须包含连字符 `-`（如 `xpeng-mate`），对应存储文件为 `.storage/lovelace.<id>`；
-   - **实体 ID 以 `core.entity_registry` 为准**：HA 按英文 `strings.json` 名称生成实体 ID（如 `sensor.xpeng_vehicle_battery_level`、`sensor.xpeng_vehicle_remaining_range`、`binary_sensor.xpeng_vehicle_lock`），而非按 `translation_key` 猜测；编写 Lovelace 卡片前务必先核对实际注册表；
+   - **实体 ID 以 `core.entity_registry` 为准**：HA 按英文 `strings.json` 名称生成实体 ID（如 `sensor.xpeng_vehicle_battery_level`、`sensor.xpeng_vehicle_remaining_range`、`binary_sensor.xpeng_vehicle_lock`），而非按 `translation_key` 猜测；编写 Lovelace 卡片与自动化前务必先核对实际注册表（尤其注意 `binary_sensor.*_lock` 的标准 HA 极性：`off` = 已锁、`on` = 未锁）；
    - **二进制门禁兼容**：单元测试引用 `custom_components/xpeng_mate/transport.py` 时如无需 `homeassistant` 依赖，可通过 `importlib.util.spec_from_file_location` 独立加载，避免在无 HA 依赖的纯核心 CI 环境中触发 `ModuleNotFoundError: homeassistant`；
    - **HA `2026.12` 向前兼容观察**：预检发现 [climate.py](../custom_components/xpeng_mate/climate.py) 的 `_attr_temperature_unit` / `current_temperature` / `target_temperature` 在 HA `2026.12` 仍完全可用，但 HA 提示将在 `2027.11` 废弃并建议迁移至 `native_*` 属性（后续随最低支持 HA 版本升级统一迁移）。
